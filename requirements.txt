@@ -3,4 +3,5 @@
 
 PyQt5>=5.15.0
 requests>=2.25.0
-geocoder>=1.38.1
+holidays>=0.60
+psutil>=5.8.0

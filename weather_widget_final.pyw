@@ -13,6 +13,19 @@ from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
                              QDialog, QDialogButtonBox)
 from PyQt5.QtCore import Qt, QTimer, QPoint, QSettings, pyqtSignal
 from PyQt5.QtGui import QIcon, QPixmap, QPainter, QColor, QFont, QCursor
+from PyQt5.QtCore import QLocale
+
+from i18n import (TRANSLATIONS, LANGUAGE_NAMES, DEFAULT_LANGUAGE,
+                  SERVICE_LANGUAGE_CODES, detect_system_language)
+
+# ✅ Public holidays (country follows the LOCATION, not the UI language)
+try:
+    import holidays as holidays_lib
+    HOLIDAYS_AVAILABLE = True
+except ImportError:
+    holidays_lib = None
+    HOLIDAYS_AVAILABLE = False
+    print("⚠️ 'holidays' package not installed - public holidays will not be shown")
 
 # ✅ Import za battery status
 try:
@@ -86,328 +99,11 @@ class WeatherWidget(QMainWindow):
         self._windows_location_warning_shown = False
         
         # ✅ Translation dictionary
-        self.translations = {
-            "sr": {
-                # UI Elements - Static Labels
-                "refresh_interval": "Osvežavanje:",
-                "search_placeholder": "Unesi grad...",
-                "feels_like": "Oseća se kao",
-                "humidity": "Vlažnost",
-                "wind": "Vetar",
-                "uv_index": "☀️ UV Index",
-                "air_quality": "🌫️ Zagađenje",
-                "pressure": "📊 Pritisak",
-                "cloudiness": "☁️ Oblačnost",
-                "visibility": "👁️ Vidljivost",
-                "sunrise": "🌅 Izlazak",
-                "sunset": "🌇 Zalazak",
-
-                # Status text
-                "last_updated_fmt": "🕒 Poslednje ažuriranje: {}",
-                "offline_waiting": "🌐 offline – čekam internet",
-                "sleep_detected": "💤 sleep detektovan",
-                # Buttons & Actions
-                "auto_location": "📍 Auto",
-                "unlock": "🔓 Otključaj",
-                "lock": "🔒 Zaključaj",
-                
-                # Location search
-                "location_search": "Pretraga lokacije...",
-                "hourly_forecast_title": "🕐 SATNA PROGNOZA",
-                "precipitation_title": "🌧️ PADAVINE",
-                "forecast_5day_title": "Prognoza za 5 dana",
-                "no_forecast": "Nema prognoze",
-                "no_data": "Nema podataka",
-                "loading": "Učitavam...",
-                "error": "Greška",
-                "refresh": "Osvežavam...",
-                "computer_woke": "Računar se probudio, čekam 30s...",
-                "waiting_network": "Čekam network...",
-                "no_connection": "Nema konekcije",
-                
-                # Weather descriptions
-                "clear": "vedro",
-                "mostly_clear": "pretežno vedro",
-                "partly_cloudy": "delimično oblačno",
-                "cloudy": "oblačno",
-                "fog": "magla",
-                "fog_frost": "magla sa mrazom",
-                "light_rain": "slaba kiša",
-                "rain": "kiša",
-                "heavy_rain": "jaka kiša",
-                "freezing_rain": "ledena kiša",
-                "heavy_freezing_rain": "jaka ledena kiša",
-                "light_snow": "slab sneg",
-                "snow": "sneg",
-                "heavy_snow": "jak sneg",
-                "snow_grains": "snežne pahulje",
-                "light_showers": "slabi pljuskovi",
-                "showers": "pljuskovi",
-                "heavy_showers": "jaki pljuskovi",
-                "snow_showers": "snežni pljuskovi",
-                "thunderstorm": "oluja",
-                "thunderstorm_hail": "oluja sa gradom",
-                "heavy_thunderstorm_hail": "jaka oluja sa gradom",
-                
-                # Days of week
-                "monday": "Pon",
-                "tuesday": "Uto",
-                "wednesday": "Sre",
-                "thursday": "Čet",
-                "friday": "Pet",
-                "saturday": "Sub",
-                "sunday": "Ned",
-                
-                # Months
-                "january": "januar",
-                "february": "februar",
-                "march": "mart",
-                "april": "april",
-                "may": "maj",
-                "june": "jun",
-                "july": "jul",
-                "august": "avgust",
-                "september": "septembar",
-                "october": "oktobar",
-                "november": "novembar",
-                "december": "decembar",
-                
-                # Precipitation alerts
-                "rain_now": "Kiša SADA!",
-                "rain_in": "Kiša za",
-                "snow_now": "Sneg SADA!",
-                "snow_in": "Sneg za",
-                "storm_now": "Oluja SADA!",
-                "storm_in": "Oluja za",
-                "no_precipitation": "Nema padavina",
-                "rain_today": "Kiša SADA!",
-                
-                # Tooltips
-                "pollutants_title": "Detaljni polutanti:",
-                "hourly_forecast_tooltip": "Prognoza za narednih 12h:",
-                "hover_for_details": "Hover na ikonicu za detalje",
-                
-                # Pollutant names
-                "carbon_monoxide": "Ugljen-monoksid",
-                "nitrogen_dioxide": "Azot-dioksid",
-                "ozone": "Ozon",
-                "sulfur_dioxide": "Sumpor-dioksid",
-                "fine_particles": "Fine čestice",
-                "coarse_particles": "Krupne čestice",
-                "ammonia": "Amonijak",
-                
-                # AQI Categories
-                "aqi_excellent": "Odličan",
-                "aqi_good": "Dobar",
-                "aqi_moderate": "Srednji",
-                "aqi_poor": "Loš",
-                "aqi_very_poor": "V. loš",
-                
-                # Temperature units
-                "temperature_unit": "Jedinica temperature:",
-                "celsius": "Celzijus (°C)",
-                "fahrenheit": "Farenhajt (°F)",
-                
-                # Time format
-                "time_format": "Format vremena:",
-                "time_12h": "12-satni (AM/PM)",
-                "time_24h": "24-satni",
-                
-                # Unit system
-                "unit_system": "Sistem merenja:",
-                "metric": "Metrički (km/h, mbar)",
-                "imperial": "Imperijalni (mph, inHg)",
-                
-                # Tray Menu
-                "tray_show": "Prikaži Widget",
-                "tray_startup": "✓ Pokreni sa Windows-om",
-                "tray_widget_only": "Samo Widget (bez tray-a)",
-                "tray_click_through": "Click-Through Mode",
-                "tray_resolution": "Rezolucija Monitora",
-                "tray_refresh": "Osveži Vreme",
-                "tray_location_source": "📍 Izvor Lokacije",
-                "location_api": "API Lokacija",
-                "location_windows": "Windows Lokacija",
-                "tray_exit": "Izađi",
-                
-                # Startup notifications
-                "startup_enabled_title": "Startup",
-                "startup_enabled_msg": "Aplikacija će se pokretati sa Windows-om",
-                "startup_disabled_title": "Startup",
-                "startup_disabled_msg": "Uklonjena iz startup-a",
-                
-                # Click-through notifications
-                "clickthrough_enabled_title": "Click-Through Aktivan",
-                "clickthrough_enabled_msg": "Klikovi prolaze kroz widget",
-                "clickthrough_disabled_title": "Click-Through Isključen",
-                "clickthrough_disabled_msg": "Widget je sada klikabilan",
-                
-                # Language change notifications
-                "lang_changed_title": "Jezik Promenjen",
-                "lang_changed_msg_sr": "Widget je sada na: Srpski",
-                "lang_changed_msg_en": "Widget je sada na: English"
-            },
-            "en": {
-                # UI Elements - Static Labels
-                "refresh_interval": "Refresh:",
-                "search_placeholder": "Enter city...",
-                "feels_like": "Feels like",
-                "humidity": "Humidity",
-                "wind": "Wind",
-                "uv_index": "☀️ UV Index",
-                "air_quality": "🌫️ Air Quality",
-                "pressure": "📊 Pressure",
-                "cloudiness": "☁️ Cloudiness",
-                "visibility": "👁️ Visibility",
-                "sunrise": "🌅 Sunrise",
-                "sunset": "🌇 Sunset",
-
-                # Status text
-                "last_updated_fmt": "🕒 Last updated: {}",
-                "offline_waiting": "🌐 offline – waiting for internet",
-                "sleep_detected": "💤 sleep detected",
-                # Buttons & Actions
-                "auto_location": "📍 Auto",
-                "unlock": "🔓 Unlock",
-                "lock": "🔒 Lock",
-                
-                # Location search
-                "location_search": "Search location...",
-                "hourly_forecast_title": "🕐 HOURLY FORECAST",
-                "precipitation_title": "🌧️ PRECIPITATION",
-                "forecast_5day_title": "5-Day Forecast",
-                "no_forecast": "No forecast",
-                "no_data": "No data",
-                "loading": "Loading...",
-                "error": "Error",
-                "refresh": "Refreshing...",
-                "computer_woke": "Computer woke up, waiting 30s...",
-                "waiting_network": "Waiting for network...",
-                "no_connection": "No connection",
-                
-                # Weather descriptions
-                "clear": "clear",
-                "mostly_clear": "mostly clear",
-                "partly_cloudy": "partly cloudy",
-                "cloudy": "cloudy",
-                "fog": "fog",
-                "fog_frost": "fog with frost",
-                "light_rain": "light rain",
-                "rain": "rain",
-                "heavy_rain": "heavy rain",
-                "freezing_rain": "freezing rain",
-                "heavy_freezing_rain": "heavy freezing rain",
-                "light_snow": "light snow",
-                "snow": "snow",
-                "heavy_snow": "heavy snow",
-                "snow_grains": "snow grains",
-                "light_showers": "light showers",
-                "showers": "showers",
-                "heavy_showers": "heavy showers",
-                "snow_showers": "snow showers",
-                "thunderstorm": "thunderstorm",
-                "thunderstorm_hail": "thunderstorm with hail",
-                "heavy_thunderstorm_hail": "heavy thunderstorm with hail",
-                
-                # Days of week
-                "monday": "Mon",
-                "tuesday": "Tue",
-                "wednesday": "Wed",
-                "thursday": "Thu",
-                "friday": "Fri",
-                "saturday": "Sat",
-                "sunday": "Sun",
-                
-                # Months
-                "january": "January",
-                "february": "February",
-                "march": "March",
-                "april": "April",
-                "may": "May",
-                "june": "June",
-                "july": "July",
-                "august": "August",
-                "september": "September",
-                "october": "October",
-                "november": "November",
-                "december": "December",
-                
-                # Precipitation alerts
-                "rain_now": "Rain NOW!",
-                "rain_in": "Rain in",
-                "snow_now": "Snow NOW!",
-                "snow_in": "Snow in",
-                "storm_now": "Storm NOW!",
-                "storm_in": "Storm in",
-                "no_precipitation": "No precipitation",
-                "rain_today": "Rain NOW!",
-                
-                # Tooltips
-                "pollutants_title": "Detailed pollutants:",
-                "hourly_forecast_tooltip": "Forecast for next 12h:",
-                "hover_for_details": "Hover on icon for details",
-                
-                # Pollutant names
-                "carbon_monoxide": "Carbon monoxide",
-                "nitrogen_dioxide": "Nitrogen dioxide",
-                "ozone": "Ozone",
-                "sulfur_dioxide": "Sulfur dioxide",
-                "fine_particles": "Fine particles",
-                "coarse_particles": "Coarse particles",
-                "ammonia": "Ammonia",
-                
-                # AQI Categories
-                "aqi_excellent": "Excellent",
-                "aqi_good": "Good",
-                "aqi_moderate": "Moderate",
-                "aqi_poor": "Poor",
-                "aqi_very_poor": "V. Poor",
-                
-                # Temperature units
-                "temperature_unit": "Temperature Unit:",
-                "celsius": "Celsius (°C)",
-                "fahrenheit": "Fahrenheit (°F)",
-                
-                # Time format
-                "time_format": "Time Format:",
-                "time_12h": "12-hour (AM/PM)",
-                "time_24h": "24-hour",
-                
-                # Unit system
-                "unit_system": "Measurement Units:",
-                "metric": "Metric (km/h, mbar)",
-                "imperial": "Imperial (mph, inHg)",
-                
-                # Tray Menu
-                "tray_show": "Show Widget",
-                "tray_startup": "✓ Run at Windows Startup",
-                "tray_widget_only": "Widget Only (no tray)",
-                "tray_click_through": "Click-Through Mode",
-                "tray_resolution": "Monitor Resolution",
-                "tray_refresh": "Refresh Weather",
-                "tray_location_source": "📍 Location Source",
-                "location_api": "API Location",
-                "location_windows": "Windows Location",
-                "tray_exit": "Exit",
-                
-                # Startup notifications
-                "startup_enabled_title": "Startup",
-                "startup_enabled_msg": "App will run at Windows startup",
-                "startup_disabled_title": "Startup",
-                "startup_disabled_msg": "Removed from startup",
-                
-                # Click-through notifications
-                "clickthrough_enabled_title": "Click-Through Enabled",
-                "clickthrough_enabled_msg": "Clicks pass through widget",
-                "clickthrough_disabled_title": "Click-Through Disabled",
-                "clickthrough_disabled_msg": "Widget is now clickable",
-                
-                # Language change notifications
-                "lang_changed_title": "Language Changed",
-                "lang_changed_msg_sr": "Widget is now in: Serbian",
-                "lang_changed_msg_en": "Widget is now in: English"
-            }
-        }
+        self.translations = TRANSLATIONS
+        # ✅ ISO 3166-1 alpha-2 code of the CURRENT LOCATION (used for public holidays)
+        self.location_country = None
+        self._holiday_cache = {}
+        self._reverse_geo_cache = {}
 
         # Open-Meteo ne zahteva API key! 🎉
         self.current_location = "Belgrade"
@@ -516,7 +212,7 @@ class WeatherWidget(QMainWindow):
         header = QHBoxLayout()
 
         # Interval dropdown
-        self.interval_label = QLabel("Osvežavanje:")
+        self.interval_label = QLabel(self.t("refresh_interval"))
         self.interval_label.setStyleSheet("color: white; font-size: 12px;")
 
         self.interval_combo = QComboBox()
@@ -632,7 +328,7 @@ class WeatherWidget(QMainWindow):
             }
         """)
         self.lock_btn.clicked.connect(self.toggleLock)
-        self.lock_btn.setToolTip("Zaključaj poziciju")
+        self.lock_btn.setToolTip(self.t("lock_position"))
 
         header.addWidget(self.lock_btn)
         header.addWidget(close_btn)
@@ -640,7 +336,7 @@ class WeatherWidget(QMainWindow):
         container_layout.addLayout(header)
 
         # Grad
-        self.city_label = QLabel("Grad")
+        self.city_label = QLabel(self.t("city_placeholder"))
         self.city_label.setStyleSheet("color: white; font-size: 24px; font-weight: bold;")
         self.city_label.setAlignment(Qt.AlignCenter)
         self.city_label.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -677,11 +373,20 @@ class WeatherWidget(QMainWindow):
         container_layout.addWidget(clock_battery_widget)
 
         # Datum
-        self.date_label = QLabel(self.format_date_serbian(datetime.now()))
+        self.date_label = QLabel(self.format_date_localized(datetime.now()))
         self.date_label.setStyleSheet("color: rgba(255, 255, 255, 0.7); font-size: 14px;")
         self.date_label.setAlignment(Qt.AlignCenter)
         self.date_label.setAttribute(Qt.WA_TransparentForMouseEvents)
         container_layout.addWidget(self.date_label)
+
+        # ✅ Public holiday of the location's country (hidden when today is not a holiday)
+        self.holiday_label = QLabel("")
+        self.holiday_label.setStyleSheet("color: #FFB74D; font-size: 13px; font-weight: bold;")
+        self.holiday_label.setAlignment(Qt.AlignCenter)
+        self.holiday_label.setWordWrap(True)
+        self.holiday_label.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.holiday_label.hide()
+        container_layout.addWidget(self.holiday_label)
 
         container_layout.addSpacing(6)
 
@@ -694,7 +399,7 @@ class WeatherWidget(QMainWindow):
         container_layout.addWidget(self.temp_label)
 
         # Opis vremena
-        self.desc_label = QLabel("Učitavanje...")
+        self.desc_label = QLabel(self.t("loading"))
         self.desc_label.setStyleSheet("color: white; font-size: 18px;")
         self.desc_label.setAlignment(Qt.AlignCenter)
         self.desc_label.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -727,7 +432,7 @@ class WeatherWidget(QMainWindow):
         self.feels_label.setStyleSheet("color: white; font-size: 16px; font-weight: bold;")
         self.feels_label.setAlignment(Qt.AlignCenter)
         self.feels_label.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.feels_text = QLabel("Oseća se kao")
+        self.feels_text = QLabel(self.t("feels_like"))
         self.feels_text.setStyleSheet("color: rgba(255, 255, 255, 0.7); font-size: 12px;")
         self.feels_text.setAlignment(Qt.AlignCenter)
         self.feels_text.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -740,7 +445,7 @@ class WeatherWidget(QMainWindow):
         self.humid_label.setStyleSheet("color: white; font-size: 16px; font-weight: bold;")
         self.humid_label.setAlignment(Qt.AlignCenter)
         self.humid_label.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.humid_text = QLabel("Vlažnost")
+        self.humid_text = QLabel(self.t("humidity"))
         self.humid_text.setStyleSheet("color: rgba(255, 255, 255, 0.7); font-size: 12px;")
         self.humid_text.setAlignment(Qt.AlignCenter)
         self.humid_text.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -753,7 +458,7 @@ class WeatherWidget(QMainWindow):
         self.wind_label.setStyleSheet("color: white; font-size: 16px; font-weight: bold;")
         self.wind_label.setAlignment(Qt.AlignCenter)
         self.wind_label.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.wind_text = QLabel("Vetar")
+        self.wind_text = QLabel(self.t("wind"))
         self.wind_text.setStyleSheet("color: rgba(255, 255, 255, 0.7); font-size: 12px;")
         self.wind_text.setAlignment(Qt.AlignCenter)
         self.wind_text.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -776,7 +481,7 @@ class WeatherWidget(QMainWindow):
         self.uv_label.setStyleSheet("color: white; font-size: 16px; font-weight: bold;")
         self.uv_label.setAlignment(Qt.AlignCenter)
         self.uv_label.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.uv_text = QLabel("☀️ UV Index")
+        self.uv_text = QLabel(self.t("uv_index"))
         self.uv_text.setStyleSheet("color: rgba(255, 255, 255, 0.7); font-size: 12px;")
         self.uv_text.setAlignment(Qt.AlignCenter)
         self.uv_text.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -789,7 +494,7 @@ class WeatherWidget(QMainWindow):
         self.aqi_label.setStyleSheet("color: white; font-size: 16px; font-weight: bold;")
         self.aqi_label.setAlignment(Qt.AlignCenter)
         self.aqi_label.clicked.connect(self.showPollutantsTooltip)
-        self.aqi_text = QLabel("🌫️ Zagađenje")
+        self.aqi_text = QLabel(self.t("air_quality"))
         self.aqi_text.setStyleSheet("color: rgba(255, 255, 255, 0.7); font-size: 12px;")
         self.aqi_text.setAlignment(Qt.AlignCenter)
         self.aqi_text.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -811,7 +516,7 @@ class WeatherWidget(QMainWindow):
         self.pressure_label.setStyleSheet("color: white; font-size: 16px; font-weight: bold;")
         self.pressure_label.setAlignment(Qt.AlignCenter)
         self.pressure_label.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.pressure_text = QLabel("📊 Pritisak")
+        self.pressure_text = QLabel(self.t("pressure"))
         self.pressure_text.setStyleSheet("color: rgba(255, 255, 255, 0.7); font-size: 12px;")
         self.pressure_text.setAlignment(Qt.AlignCenter)
         self.pressure_text.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -824,7 +529,7 @@ class WeatherWidget(QMainWindow):
         self.clouds_label.setStyleSheet("color: white; font-size: 16px; font-weight: bold;")
         self.clouds_label.setAlignment(Qt.AlignCenter)
         self.clouds_label.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.clouds_text = QLabel("☁️ Oblačnost")
+        self.clouds_text = QLabel(self.t("cloudiness"))
         self.clouds_text.setStyleSheet("color: rgba(255, 255, 255, 0.7); font-size: 12px;")
         self.clouds_text.setAlignment(Qt.AlignCenter)
         self.clouds_text.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -837,7 +542,7 @@ class WeatherWidget(QMainWindow):
         self.visibility_label.setStyleSheet("color: white; font-size: 16px; font-weight: bold;")
         self.visibility_label.setAlignment(Qt.AlignCenter)
         self.visibility_label.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.visibility_text = QLabel("👁️ Vidljivost")
+        self.visibility_text = QLabel(self.t("visibility"))
         self.visibility_text.setStyleSheet("color: rgba(255, 255, 255, 0.7); font-size: 12px;")
         self.visibility_text.setAlignment(Qt.AlignCenter)
         self.visibility_text.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -861,7 +566,7 @@ class WeatherWidget(QMainWindow):
         self.sunrise_label.setStyleSheet("color: #FFD700; font-size: 18px; font-weight: bold;")
         self.sunrise_label.setAlignment(Qt.AlignCenter)
         self.sunrise_label.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.sunrise_text = QLabel("🌅 Izlazak")
+        self.sunrise_text = QLabel(self.t("sunrise"))
         self.sunrise_text.setStyleSheet("color: rgba(255, 255, 255, 0.7); font-size: 12px;")
         self.sunrise_text.setAlignment(Qt.AlignCenter)
         self.sunrise_text.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -874,7 +579,7 @@ class WeatherWidget(QMainWindow):
         self.sunset_label.setStyleSheet("color: #FF6B35; font-size: 18px; font-weight: bold;")
         self.sunset_label.setAlignment(Qt.AlignCenter)
         self.sunset_label.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.sunset_text = QLabel("🌇 Zalazak")
+        self.sunset_text = QLabel(self.t("sunset"))
         self.sunset_text.setStyleSheet("color: rgba(255, 255, 255, 0.7); font-size: 12px;")
         self.sunset_text.setAlignment(Qt.AlignCenter)
         self.sunset_text.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -907,13 +612,13 @@ class WeatherWidget(QMainWindow):
         precip_layout.setContentsMargins(8, 8, 8, 8)
         precip_layout.setSpacing(3)
 
-        precip_title = QLabel("🌧️ PADAVINE")
+        precip_title = QLabel(self.t("precipitation_title"))
         precip_title.setStyleSheet("color: #90CAF9; font-size: 11px; font-weight: bold;")
         precip_title.setAlignment(Qt.AlignCenter)
         precip_title.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.precip_title = precip_title  # ✅ Save reference
 
-        self.precip_alert_label = QLabel("Učitavam...")
+        self.precip_alert_label = QLabel(self.t("loading"))
         self.precip_alert_label.setStyleSheet("color: white; font-size: 11px;")
         self.precip_alert_label.setAlignment(Qt.AlignCenter)
         self.precip_alert_label.setWordWrap(True)
@@ -936,13 +641,13 @@ class WeatherWidget(QMainWindow):
         alerts_layout.setContentsMargins(8, 8, 8, 8)
         alerts_layout.setSpacing(3)
 
-        alerts_title = QLabel("🕐 SATNA PROGNOZA")
+        alerts_title = QLabel(self.t("hourly_forecast_title"))
         alerts_title.setStyleSheet("color: #90CAF9; font-size: 11px; font-weight: bold;")
         alerts_title.setAlignment(Qt.AlignCenter)
         alerts_title.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.hourly_forecast_title = alerts_title  # ✅ Save reference
 
-        self.weather_alert_label = ClickableLabel("Učitavam...")
+        self.weather_alert_label = ClickableLabel(self.t("loading"))
         self.weather_alert_label.setStyleSheet("color: white; font-size: 11px; line-height: 1.3;")
         self.weather_alert_label.setAlignment(Qt.AlignCenter)
         self.weather_alert_label.setWordWrap(True)
@@ -960,7 +665,7 @@ class WeatherWidget(QMainWindow):
         container_layout.addSpacing(10)
 
         # 5-day forecast naslov
-        forecast_title = QLabel("Prognoza za 5 dana")
+        forecast_title = QLabel(self.t("forecast_5day_title"))
         forecast_title.setStyleSheet("color: white; font-size: 16px; font-weight: bold;")
         forecast_title.setAlignment(Qt.AlignCenter)
         forecast_title.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -987,6 +692,8 @@ class WeatherWidget(QMainWindow):
             """)
             day_layout = QHBoxLayout(day_widget)
             day_layout.setContentsMargins(10, 5, 10, 5)
+
+            day_widget.setToolTip("")
 
             # Dan
             day_label = QLabel("---")
@@ -1032,7 +739,7 @@ class WeatherWidget(QMainWindow):
         print("🖱️ Kliknut Zagađenje label!")
         
         if not self.pollutants_data:
-            tooltip_text = "<b>⚠️ Nema dostupnih podataka o polutantima</b>"
+            tooltip_text = f"<b>{self.t('no_pollutant_data')}</b>"
             QToolTip.showText(QCursor.pos(), tooltip_text, None)
             print("❌ Nema pollutants_data")
             return
@@ -1112,15 +819,16 @@ class WeatherWidget(QMainWindow):
         print("🖱️ Kliknut Satna Prognoza label!")
         
         if not hasattr(self, 'hourly_forecast_data') or not self.hourly_forecast_data:
-            tooltip_text = "<b>⚠️ Nema dostupnih satnih podataka</b>"
+            tooltip_text = f"<b>{self.t('no_hourly_data')}</b>"
             QToolTip.showText(QCursor.pos(), tooltip_text, None)
             print("❌ Nema hourly_forecast_data")
             return
         
         # Translation variables
-        time_header = "Vreme" if self.current_language == "sr" else "Time"
-        weather_header = "Vreme" if self.current_language == "sr" else "Weather"
-        rain_header = "Kiša%" if self.current_language == "sr" else "Rain%"
+        time_header = self.t("col_time")
+        weather_header = self.t("col_weather")
+        temp_header = self.t("col_temp")
+        rain_header = self.t("col_rain")
         
         # ✅ Build HTML with f-string for proper translation
         tooltip_html = f"""
@@ -1174,7 +882,7 @@ class WeatherWidget(QMainWindow):
         <tr>
             <th align="left">{time_header}</th>
             <th align="center" style="padding: 0 8px;">{weather_header}</th>
-            <th align="right">Temp</th>
+            <th align="right">{temp_header}</th>
             <th align="right" style="padding-left: 12px;">{rain_header}</th>
         </tr>
         """
@@ -1231,210 +939,92 @@ class WeatherWidget(QMainWindow):
         
         QToolTip.showText(tooltip_pos, tooltip_html, self.weather_alert_label)
 
-    def showAlertTooltip(self):
-        """Prikaži pun tekst upozorenja u tooltip-u"""
-        print("🖱️ Kliknut Alert label!")  # Debug
-
-        if not self.full_alert_text or self.full_alert_text in ["✅ Bez upozorenja", "⚠️ Greška", "Učitavam..."]:
-            print("ℹ️ Nema upozorenja za prikaz")
-            return
-
-        # Ako nema weatheralerts podataka, prikaži samo osnovni tekst
-        if not hasattr(self, 'current_alert_data') or not self.current_alert_data:
-            tooltip_text = f"<div style='background-color: rgba(30, 35, 45, 0.95); padding: 10px; border-radius: 5px;'>"
-            tooltip_text += f"<b style='color: #FFB74D; font-size: 14px;'>⚠️ Upozorenje:</b><br><br>"
-            tooltip_text += f"<span style='color: white;'>{self.full_alert_text}</span>"
-            tooltip_text += "</div>"
-            QToolTip.showText(QCursor.pos(), tooltip_text, self.weather_alert_label)
-            return
-
-        # Prikaži detaljnije ako ima više podataka
-        alert = self.current_alert_data
-        
-        tooltip_text = "<div style='background-color: rgba(30, 35, 45, 0.95); padding: 12px; border-radius: 5px; max-width: 350px;'>"
-        tooltip_text += "<b style='color: #FFB74D; font-size: 14px;'>⚠️ Vremensko upozorenje:</b><br><br>"
-        
-        # Naslov upozorenja
-        tooltip_text += f"<b style='color: white; font-size: 13px;'>{self.full_alert_text}</b><br><br>"
-        
-        # Vreme trajanja (ako postoji)
-        if 'start' in alert and 'end' in alert:
-            start_dt = datetime.fromtimestamp(alert['start'])
-            end_dt = datetime.fromtimestamp(alert['end'])
-            start_time = start_dt.strftime('%d.%m. ') + self.format_time_short(start_dt)
-            end_time = end_dt.strftime('%d.%m. ') + self.format_time_short(end_dt)
-            tooltip_text += f"<span style='color: #AAA;'>📅 Trajanje:</span> <span style='color: #90CAF9;'>{start_time} - {end_time}</span><br><br>"
-        
-        # Opis (ako postoji)
-        if 'description' in alert and alert['description']:
-            desc = alert['description'][:300]  # Ograniči na 300 karaktera
-            if len(alert['description']) > 300:
-                desc += "..."
-            
-            # ✅ PREVEDI NA SRPSKI
-            desc_sr = self.translateAlertDescription(desc)
-            
-            tooltip_text += f"<span style='color: #CCC; font-size: 11px;'>{desc_sr}</span>"
-        
-        tooltip_text += "</div>"
-
-        print(f"✅ Prikazujem alert tooltip: {self.full_alert_text}")
-        QToolTip.showText(QCursor.pos(), tooltip_text, self.weather_alert_label)
-
-    def translateAlertDescription(self, text: str) -> str:
-        """
-        Prevodi engleski opis upozorenja na srpski (latinica).
-        Koristi regex i pametnije zamene za bolje rezultate.
-        """
-        if not text:
-            return ""
-        
-        result = text
-        
-        # PRVO: Specifične fraze (pre pojedinačnih reči!)
-        phrase_translations = [
-            (r"Minimum temperature lower than", "Minimalna temperatura niža od"),
-            (r"Minumim temperatur niz od", "Minimalna temperatura niža od"),  # Typo u originalnom tekstu
-            (r"MSL lower than", "MSL niža od"),
-            (r"MSL niz od", "MSL niža od"),
-            (r"above \d+ MSL", lambda m: m.group(0).replace("above", "iznad").replace("MSL", "MSL")),
-            (r"iznad \d+", lambda m: m.group(0)),  # Keep Serbian
-        ]
-        
-        for pattern, replacement in phrase_translations:
-            if callable(replacement):
-                result = re.sub(pattern, replacement, result, flags=re.IGNORECASE)
-            else:
-                result = re.sub(pattern, replacement, result, flags=re.IGNORECASE)
-        
-        # DRUGO: Pojedinačne reči
-        word_translations = {
-            # Temperature
-            r"\bMinimum\b": "Minimalna",
-            r"\bMinumim\b": "Minimalna",  # Typo fix
-            r"\bmaximum\b": "maksimalna",
-            r"\bMaximum\b": "Maksimalna",
-            r"\btemperature\b": "temperatura",
-            r"\bTemperature\b": "Temperatura",
-            r"\btemperatur\b": "temperatura",  # Typo
-            
-            # Comparison
-            r"\blower than\b": "niža od",
-            r"\bhigher than\b": "viša od",
-            r"\bbelow\b": "ispod",
-            r"\babove\b": "iznad",
-            r"\bniz od\b": "niža od",  # Keep fixed
-            
-            # Weather
-            r"\bfrost\b": "mraz",
-            r"\bFrost\b": "Mraz",
-            r"\bice\b": "led",
-            r"\bIce\b": "Led",
-            r"\bsnow\b": "sneg",
-            r"\bSnow\b": "Sneg",
-            r"\brain\b": "kiša",
-            r"\bRain\b": "Kiša",
-            r"\bwind\b": "vetar",
-            r"\bWind\b": "Vetar",
-            r"\bstorm\b": "oluja",
-            r"\bStorm\b": "Oluja",
-            
-            # Common words
-            r"\band\b": "i",
-            r"\bor\b": "ili",
-            r"\bwith\b": "sa",
-            r"\bfrom\b": "od",
-            r"\bto\b": "do",
-            r"\buntil\b": "do",
-            r"\bin\b": "u",
-            r"\bon\b": "na",
-            r"\bat\b": "u",
-        }
-        
-        for pattern, replacement in word_translations.items():
-            result = re.sub(pattern, replacement, result, flags=re.IGNORECASE)
-        
-        # TREĆE: Očisti višestruke razmake
-        result = re.sub(r'\s+', ' ', result).strip()
-        
-        return result
-
     def getWindDirection(self, degrees):
         """Pretvori stepene u pravac vetra (N, NE, E, SE, S, SW, W, NW)"""
-        # Dvojezični pravci vetra (Serbian / English)
-        if self.current_language == "sr":
-            directions = ['S', 'SI', 'I', 'JI', 'J', 'JZ', 'Z', 'SZ']
-        else:  # English
-            directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
+        directions = self.t("wind_directions").split(",")
+        if len(directions) != 8:
+            directions = TRANSLATIONS[DEFAULT_LANGUAGE]["wind_directions"].split(",")
         
         index = round(degrees / 45) % 8
         return directions[index]
 
-    def format_date_serbian(self, date):
-        """Formatuj datum prema trenutnom jeziku"""
-        day_name = date.strftime('%A').lower()
-        month_name = date.strftime('%B').lower()
-        
-        # Mapiranje English → translation key
-        day_key_map = {
-            'monday': 'monday',
-            'tuesday': 'tuesday',
-            'wednesday': 'wednesday',
-            'thursday': 'thursday',
-            'friday': 'friday',
-            'saturday': 'saturday',
-            'sunday': 'sunday'
-        }
-        
-        month_key_map = {
-            'january': 'january',
-            'february': 'february',
-            'march': 'march',
-            'april': 'april',
-            'may': 'may',
-            'june': 'june',
-            'july': 'july',
-            'august': 'august',
-            'september': 'september',
-            'october': 'october',
-            'november': 'november',
-            'december': 'december'
-        }
-        
-        # Prevedi na trenutni jezik
-        day_key = day_key_map.get(day_name, day_name)
-        month_key = month_key_map.get(month_name, month_name)
-        
-        # Za Srpski: puni naziv dana
-        # Za English: skraćeni naziv (Mon, Tue...)
-        if self.current_language == "sr":
-            # Puni nazivi za srpski
-            day_full_sr = {
-                'monday': 'Ponedeljak',
-                'tuesday': 'Utorak',
-                'wednesday': 'Sreda',
-                'thursday': 'Četvrtak',
-                'friday': 'Petak',
-                'saturday': 'Subota',
-                'sunday': 'Nedelja'
-            }
-            day_translated = day_full_sr.get(day_name, day_name)
-            month_translated = self.t(month_key).capitalize()  # ✅ VELIKO SLOVO
-            return f"{day_translated}, {date.day} {month_translated} {date.year}"
-        else:
-            # Za engleski: "Monday, 3 January 2026"
-            day_full_en = {
-                'monday': 'Monday',
-                'tuesday': 'Tuesday',
-                'wednesday': 'Wednesday',
-                'thursday': 'Thursday',
-                'friday': 'Friday',
-                'saturday': 'Saturday',
-                'sunday': 'Sunday'
-            }
-            day_translated = day_full_en.get(day_name, day_name.capitalize())
-            month_translated = self.t(month_key).capitalize()
-            return f"{day_translated}, {date.day} {month_translated} {date.year}"
+    WEEKDAY_KEYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+    MONTH_KEYS = ['january', 'february', 'march', 'april', 'may', 'june', 'july',
+                  'august', 'september', 'october', 'november', 'december']
+
+    def format_date_localized(self, date):
+        """Format a full date in the current UI language (locale independent of the OS)."""
+        weekday = self.t(self.WEEKDAY_KEYS[date.weekday()] + "_full")
+        month = self.t(self.MONTH_KEYS[date.month - 1])
+        return self.t("date_fmt").format(weekday=weekday, day=date.day, month=month,
+                                         month_num=date.month, year=date.year)
+
+    def format_forecast_day(self, date):
+        """Short day label for the 5-day forecast (e.g. 'Mon 07.12', '12/7 週一')."""
+        weekday = self.t(self.WEEKDAY_KEYS[date.weekday()])
+        return self.t("forecast_day_fmt").format(weekday=weekday, day=f"{date.day:02d}",
+                                                 month=f"{date.month:02d}")
+
+    # ==============================
+    # ✅ PUBLIC HOLIDAYS (by location country, not by language)
+    # ==============================
+    def _holidays_for(self, country, year):
+        """Return a holidays mapping for country/year, localized to the UI language if possible."""
+        if not HOLIDAYS_AVAILABLE or not country:
+            return None
+        key = (country, year, self.current_language)
+        if key in self._holiday_cache:
+            return self._holiday_cache[key]
+        result = None
+        try:
+            entity_cls = holidays_lib.country_holidays(country).__class__
+            supported = list(getattr(entity_cls, "supported_languages", ()) or ())
+            wanted = SERVICE_LANGUAGE_CODES.get(self.current_language, {}).get("holidays", [])
+            language = next((lang for lang in wanted if lang in supported), None)
+            if language is None and "en_US" in supported:
+                language = "en_US"  # better than a script the user may not read
+            if language:
+                result = holidays_lib.country_holidays(country, years=year, language=language)
+            else:
+                result = holidays_lib.country_holidays(country, years=year)
+        except Exception as e:
+            print(f"ℹ️ No holiday data for {country}: {e}")
+            result = None
+        self._holiday_cache[key] = result
+        return result
+
+    def get_holiday_name(self, date):
+        """Name of the public holiday on `date` in the location's country, or None."""
+        cal = self._holidays_for(self.location_country, date.year)
+        if not cal:
+            return None
+        try:
+            name = cal.get(date.date() if isinstance(date, datetime) else date)
+        except Exception:
+            return None
+        return name or None
+
+    def refreshDateLabel(self):
+        """Update the date line and the holiday line under it."""
+        now = datetime.now()
+        self.date_label.setText(self.format_date_localized(now))
+        if hasattr(self, 'holiday_label'):
+            name = self.get_holiday_name(now)
+            if name:
+                self.holiday_label.setText(self.t("holiday_today_fmt").format(name=name))
+                self.holiday_label.show()
+            else:
+                self.holiday_label.setText("")
+                self.holiday_label.hide()
+
+    def set_location_country(self, country_code):
+        """Remember the location's country and refresh holiday markers if it changed."""
+        code = (country_code or "").strip().upper() or None
+        if code and code != self.location_country:
+            print(f"🌍 Location country: {code}")
+            self.location_country = code
+            if hasattr(self, 'date_label'):
+                self.refreshDateLabel()
 
     def updateClock(self):
         """Ažuriraj sat svake sekunde"""
@@ -1453,7 +1043,7 @@ class WeatherWidget(QMainWindow):
         if current_date != self._last_date:
             # Datum se promenio - osvežimo sve!
             print("🔄 Promenjen datum - osvežavam widget...")
-            self.date_label.setText(self.format_date_serbian(datetime.now()))
+            self.refreshDateLabel()
             self.updateWeather()  # Osvežava i prognozu za 5 dana
             self._last_date = current_date
     
@@ -1639,17 +1229,17 @@ class WeatherWidget(QMainWindow):
                 # Čekaj 15 sekundi između pokušaja
                 wait_time = 15000  # 15 sekundi
                 print(f"⚠️ Pokušaj {attempt} neuspešan (network), čekam 15s...")
-                self.desc_label.setText(f"🌐 Čekam network... ({attempt}/{max_attempts})")
+                self.desc_label.setText(self.t("waiting_network_fmt").format(attempt=attempt, max=max_attempts))
 
                 # Zakazi sledeći pokušaj
                 QTimer.singleShot(wait_time, lambda: self.retryUpdateWeather(attempt + 1, max_attempts))
             else:
                 print(f"❌ Svi pokušaji neuspešni! Network greška: {e}")
-                self.desc_label.setText("❌ Nema konekcije")
+                self.desc_label.setText(f"❌ {self.t('no_connection')}")
                 # ✅ Prikazi bar nešto umesto praznog
                 temp_symbol = self.get_temp_symbol()
                 self.temp_label.setText(f"--{temp_symbol}")
-                self.weather_alert_label.setText("⚠️ Nema podataka")
+                self.weather_alert_label.setText(f"⚠️ {self.t('no_data')}")
 
             # Last updated / status texts (also translate when language changes)
             try:
@@ -1673,92 +1263,15 @@ class WeatherWidget(QMainWindow):
             if attempt < max_attempts:
                 wait_time = 15000
                 print(f"⚠️ Pokušavam ponovo za 15s...")
-                self.desc_label.setText(f"⚠️ Greška, pokušavam ponovo... ({attempt}/{max_attempts})")
+                self.desc_label.setText(self.t("retrying_fmt").format(attempt=attempt, max=max_attempts))
                 QTimer.singleShot(wait_time, lambda: self.retryUpdateWeather(attempt + 1, max_attempts))
             else:
                 print(f"❌ Konačna greška nakon {max_attempts} pokušaja")
-                self.desc_label.setText("❌ Greška - osvežite ručno")
+                self.desc_label.setText(self.t("error_refresh_manually"))
                 # ✅ Prikazi bar nešto umesto praznog
                 temp_symbol = self.get_temp_symbol()
                 self.temp_label.setText(f"--{temp_symbol}")
-                self.weather_alert_label.setText("⚠️ Nema podataka")
-
-    def translate_weather(self, description):
-        """Prevedi opis vremena na srpsku latinicu"""
-        translations = {
-            # Oblačnost
-            'clear sky': ('vedro', '☀️'),
-            'few clouds': ('malo oblaka', '🌤️'),
-            'scattered clouds': ('umereno oblačno', '⛅'),
-            'broken clouds': ('oblačno', '☁️'),
-            'overcast clouds': ('veoma oblačno', '☁️'),
-
-            # Kiša
-            'light rain': ('slaba kiša', '🌧️'),
-            'moderate rain': ('umerena kiša', '🌧️'),
-            'heavy intensity rain': ('jaka kiša', '🌧️'),
-            'very heavy rain': ('veoma jaka kiša', '🌧️'),
-            'extreme rain': ('ekstremna kiša', '🌧️'),
-            'freezing rain': ('ledena kiša', '🌧️'),
-            'light intensity shower rain': ('slabi pljuskovi', '🌦️'),
-            'shower rain': ('pljuskovi', '🌦️'),
-            'heavy intensity shower rain': ('jaki pljuskovi', '🌦️'),
-            'ragged shower rain': ('povremeni pljuskovi', '🌦️'),
-
-            # Grmljavina
-            'thunderstorm with light rain': ('grmljavina sa slabom kišom', '⛈️'),
-            'thunderstorm with rain': ('grmljavina sa kišom', '⛈️'),
-            'thunderstorm with heavy rain': ('grmljavina sa jakom kišom', '⛈️'),
-            'light thunderstorm': ('slaba grmljavina', '⛈️'),
-            'thunderstorm': ('grmljavina', '⛈️'),
-            'heavy thunderstorm': ('jaka grmljavina', '⛈️'),
-            'ragged thunderstorm': ('povremena grmljavina', '⛈️'),
-            'thunderstorm with light drizzle': ('grmljavina sa rosuljicom', '⛈️'),
-            'thunderstorm with drizzle': ('grmljavina sa kišom', '⛈️'),
-            'thunderstorm with heavy drizzle': ('grmljavina sa krupnom kišom', '⛈️'),
-
-            # Rosulja
-            'light intensity drizzle': ('slaba rosulja', '🌦️'),
-            'drizzle': ('rosulja', '🌦️'),
-            'heavy intensity drizzle': ('jaka rosulja', '🌦️'),
-            'light intensity drizzle rain': ('slaba kiša', '🌧️'),
-            'drizzle rain': ('kiša', '🌧️'),
-            'heavy intensity drizzle rain': ('jaka kiša', '🌧️'),
-            'shower rain and drizzle': ('pljuskovi i rosulja', '🌦️'),
-            'heavy shower rain and drizzle': ('jaki pljuskovi', '🌦️'),
-            'shower drizzle': ('pljuskovi', '🌦️'),
-
-            # Sneg
-            'light snow': ('slab sneg', '🌨️'),
-            'snow': ('sneg', '❄️'),
-            'heavy snow': ('jak sneg', '❄️'),
-            'sleet': ('susnežica', '🌨️'),
-            'light shower sleet': ('slabi pljuskovi susnežice', '🌨️'),
-            'shower sleet': ('pljuskovi susnežice', '🌨️'),
-            'light rain and snow': ('kiša sa snegom', '🌨️'),
-            'rain and snow': ('kiša i sneg', '🌨️'),
-            'light shower snow': ('slabi snežni pljuskovi', '🌨️'),
-            'shower snow': ('snežni pljuskovi', '❄️'),
-            'heavy shower snow': ('jaki snežni pljuskovi', '❄️'),
-
-            # Atmosfera
-            'mist': ('magla', '🌫️'),
-            'smoke': ('dim', '🌫️'),
-            'haze': ('izmaglica', '🌫️'),
-            'sand dust whirls': ('peščani vihor', '🌪️'),
-            'fog': ('magla', '🌫️'),
-            'sand': ('pesak', '🌫️'),
-            'dust': ('prašina', '🌫️'),
-            'volcanic ash': ('vulkanski pepeo', '🌋'),
-            'squalls': ('olujni vetar', '💨'),
-            'tornado': ('tornado', '🌪️')
-        }
-
-        desc_lower = description.lower()
-        if desc_lower in translations:
-            return translations[desc_lower]  # (text, emoji)
-
-        return (description.capitalize(), '🌡️')  # Fallback
+                self.weather_alert_label.setText(f"⚠️ {self.t('no_data')}")
 
     def getUVColor(self, uv_value):
         """Vrati boju za UV index"""
@@ -1783,216 +1296,6 @@ class WeatherWidget(QMainWindow):
             5: "#F44336"
         }
         return colors.get(aqi_index, "#999999")
-
-    # ==============================
-    # ✅ NOVO: DINAMIČKE BOJE ZA UPOZORENJA
-    # ==============================
-    def formatAlertText(self, text: str, max_chars_per_line: int = 22) -> tuple:
-        """
-        Formatira tekst upozorenja da UVEK stane u 2 reda i bude čitljiv.
-        Vraća (formatted_text, font_size)
-        """
-        # Pokušaj sa normalnim fontom (12px)
-        if len(text) <= max_chars_per_line * 2:
-            # Staje u 2 reda sa 12px
-            return (text, 12)
-        
-        # Pokušaj sa malo manjim fontom (11px) - više karaktera po liniji
-        if len(text) <= (max_chars_per_line + 3) * 2:
-            return (text, 11)
-        
-        # Ako je i dalje predugačak, skrati i dodaj "..."
-        if len(text) > (max_chars_per_line + 3) * 2:
-            # Skrati tekst da stane u 2 reda
-            max_length = (max_chars_per_line + 3) * 2 - 3  # -3 za "..."
-            
-            # Pokušaj da seče na razmaku (lepše)
-            if ' ' in text[:max_length]:
-                # Nađi poslednji razmak pre limita
-                cut_point = text[:max_length].rfind(' ')
-                shortened = text[:cut_point] + "..."
-            else:
-                # Nema razmaka, seci tvrdo
-                shortened = text[:max_length] + "..."
-            
-            return (shortened, 11)
-        
-        return (text, 12)
-
-    def getAlertColorLevel(self, event_text: str) -> str:
-        """
-        Odredi nivo upozorenja na osnovu teksta (zeleno/žuto/crveno)
-        Returns: 'green', 'yellow', 'red'
-        """
-        if not event_text:
-            return 'green'
-        
-        sl = event_text.lower()
-        
-        # CRVENO - ekstremna opasnost
-        red_keywords = [
-            'red', 'crveno', 'extreme', 'ekstrem', 'severe', 'jak', 'danger', 'opasn',
-            'tornado', 'hurricane', 'uragan', 'blizzard', 'mećava', 'heavy'
-        ]
-        
-        # ŽUTO - upozorenje
-        yellow_keywords = [
-            'yellow', 'žuto', 'orange', 'narandžasto', 'warning', 'upozorenje',
-            'advisory', 'preporuka', 'watch', 'praćenje', 'alert', 'uzbuna'
-        ]
-        
-        # Proveri crveno prvo (prioritet)
-        for keyword in red_keywords:
-            if keyword in sl:
-                return 'red'
-        
-        # Onda žuto
-        for keyword in yellow_keywords:
-            if keyword in sl:
-                return 'yellow'
-        
-        # Ako ima ikakvo upozorenje, ali nije klasifikovano - žuto
-        if any(word in sl for word in ['temperatura', 'temperature', 'kiša', 'rain', 'sneg', 'snow', 'vetar', 'wind']):
-            return 'yellow'
-        
-        return 'green'
-
-    # ==============================
-    # ✅ NOVO: PREVOD UPOZORENJA (event) NA SRPSKI
-    # ==============================
-    def translate_alert_event(self, event_text: str) -> str:
-        """
-        Univerzalni prevod 'event' stringa u srpski (latinica).
-        - Prepoznaje boju (yellow/orange/red/green)
-        - Prepoznaje tip upozorenja (hladnoća, vrućina, vetar, kiša, sneg, oluja...)
-        - Ako je nepoznato: prevede ključne engleske reči (fallback dictionary)
-        """
-        if not event_text:
-            return "Upozorenje"
-
-        original = event_text.strip()
-        sl = original.lower()
-
-        # Ako već ima srpska slova, tretiraj kao već prevedeno (ali boju možemo dodati ako je prisutna)
-        has_sr = any(ch in original for ch in "čćšžđČĆŠŽĐ")
-
-        # 1) BOJA / NIVO
-        color_map = {
-            "yellow": "žuto",
-            "orange": "narandžasto",
-            "red": "crveno",
-            "green": "zeleno",
-            "amber": "narandžasto",
-        }
-        detected_color = None
-        for k, v in color_map.items():
-            if re.search(rf"\b{k}\b", sl):
-                detected_color = v
-                break
-
-        # 2) NORMALIZACIJA (skini boje i generičke reči)
-        norm = sl
-        for k in color_map.keys():
-            norm = re.sub(rf"\b{k}\b", " ", norm)
-        norm = re.sub(r"\b(warning|alert|advisory|watch|statement|notice)\b", " ", norm)
-        norm = re.sub(r"[-_/]+", " ", norm)
-        norm = re.sub(r"\s+", " ", norm).strip()
-
-        # 3) PRAVILA (poznati tipovi) — specifično prvo
-        rules = [
-            (r"\bextreme cold\b|\bsevere cold\b", "ekstremna hladnoća"),
-            (r"\blow temperature\b|\bvery low temperature\b|\bfrost\b", "niska temperatura / mraz"),
-            (r"\bcold wave\b", "hladni talas"),
-            (r"\bextreme heat\b|\bsevere heat\b", "ekstremna vrućina"),
-            (r"\bhigh temperature\b|\bheat wave\b", "toplotni talas / visoka temperatura"),
-
-            (r"\bfreezing rain\b", "ledena kiša"),
-            (r"\bheavy rain\b|\btorrential rain\b|\bintense rain\b", "jaka kiša"),
-            (r"\brain\b|\bdownpour\b", "kiša"),
-            (r"\bice\b|\bblack ice\b|\bfreezing\b|\bglaze\b", "poledica / led"),
-
-            (r"\bthunderstorm\b|\blightning\b", "grmljavina"),
-            (r"\bsevere storm\b|\bstorm\b", "oluja"),
-            (r"\bgale\b|\bstrong wind\b|\bhigh wind\b|\bwind\b", "jak vetar"),
-            (r"\btornado\b", "tornado"),
-            (r"\bhail\b", "grad (ledena zrna)"),
-
-            (r"\bblizzard\b|\bheavy snow\b", "jak sneg / mećava"),
-            (r"\bsnow\b", "sneg"),
-            (r"\bsleet\b|\bwintry mix\b", "susnežica"),
-            (r"\bdrifting snow\b|\bblowing snow\b", "vejavica"),
-
-            (r"\bfog\b|\bmist\b|\bhaze\b", "magla / izmaglica"),
-            (r"\bflash flood\b|\bflood\b", "poplava"),
-            (r"\blandslide\b", "klizište"),
-            (r"\bavalanche\b", "lavina"),
-            (r"\bdust\b|\bsand\b", "prašina / pesak"),
-            (r"\bsmoke\b", "dim"),
-        ]
-
-        translated = None
-        for pattern, sr in rules:
-            if re.search(pattern, norm):
-                translated = sr
-                break
-
-        # 4) FALLBACK DICTIONARY (ako nije pogođeno pravilima)
-        if not translated:
-            if has_sr:
-                translated = original
-            else:
-                replacements = [
-                    ("low temperature", "niska temperatura"),
-                    ("high temperature", "visoka temperatura"),
-                    ("extreme cold", "ekstremna hladnoća"),
-                    ("extreme heat", "ekstremna vrućina"),
-                    ("cold wave", "hladni talas"),
-                    ("heat wave", "toplotni talas"),
-                    ("freezing rain", "ledena kiša"),
-                    ("heavy rain", "jaka kiša"),
-                    ("thunderstorm", "grmljavina"),
-                    ("strong wind", "jak vetar"),
-                    ("high wind", "jak vetar"),
-                    ("wind", "vetar"),
-                    ("rain", "kiša"),
-                    ("snow", "sneg"),
-                    ("sleet", "susnežica"),
-                    ("blizzard", "mećava"),
-                    ("fog", "magla"),
-                    ("mist", "izmaglica"),
-                    ("haze", "izmaglica"),
-                    ("ice", "led / poledica"),
-                    ("hail", "grad"),
-                    ("flood", "poplava"),
-                    ("landslide", "klizište"),
-                    ("avalanche", "lavina"),
-                    ("dust", "prašina"),
-                    ("smoke", "dim"),
-                    ("tornado", "tornado"),
-
-                    ("warning", "upozorenje"),
-                    ("alert", "uzbuna"),
-                    ("advisory", "preporuka"),
-                    ("watch", "praćenje"),
-                    ("statement", "saopštenje"),
-                    ("notice", "obaveštenje"),
-                ]
-
-                out = sl
-                out = re.sub(r"[-_/]+", " ", out)
-                out = re.sub(r"\s+", " ", out).strip()
-
-                for a, b in replacements:
-                    out = out.replace(a, b)
-
-                out = re.sub(r"\s+", " ", out).strip()
-                translated = out[:1].upper() + out[1:] if out else original
-
-        # 5) DODAJ BOJU (ako je nađena)
-        if detected_color and f"({detected_color})" not in translated:
-            translated = f"{translated} ({detected_color})"
-
-        return translated
 
     def changeWidgetSize(self, width, height, label):
         """Promeni veličinu widgeta"""
@@ -2025,24 +1328,24 @@ class WeatherWidget(QMainWindow):
 
         tray_menu = QMenu()
 
-        self.show_action = QAction("Prikaži Widget", self)
+        self.show_action = QAction(self.t("tray_show"), self)
         self.show_action.triggered.connect(self.toggleWidget)
 
-        self.startup_action = QAction("✓ Pokreni sa Windows-om", self)
+        self.startup_action = QAction(self.t("tray_startup"), self)
         self.startup_action.setCheckable(True)
         self.startup_action.setChecked(False)
         self.startup_action.triggered.connect(self.toggleStartup)
 
-        self.widget_only_action = QAction("Samo Widget (bez tray-a)", self)
+        self.widget_only_action = QAction(self.t("tray_widget_only"), self)
         self.widget_only_action.triggered.connect(self.setWidgetOnlyMode)
 
-        self.click_through_action = QAction("Click-Through Mode", self)
+        self.click_through_action = QAction(self.t("tray_click_through"), self)
         self.click_through_action.setCheckable(True)
         self.click_through_action.setChecked(False)
         self.click_through_action.triggered.connect(self.toggleClickThrough)
 
         # Size selector submenu - Manuelni izbor rezolucije monitora
-        self.size_menu = QMenu("Rezolucija Monitora", self)
+        self.size_menu = QMenu(self.t("tray_resolution"), self)
 
         self.base_width = 420
         self.base_height = 900
@@ -2081,22 +1384,16 @@ class WeatherWidget(QMainWindow):
                 self.size_actions["Full HD (1920x1080)"].setChecked(True)
 
         # ✅ NOVI: Language selector submenu
-        self.language_menu = QMenu("🌐 Jezik / Language", self)
+        self.language_menu = QMenu(self.t("tray_language"), self)
         
         self.language_actions = {}
-        languages = {
-            "sr": "🇷🇸 Srpski",
-            "en": "🇬🇧 English"
-        }
-        
-        for lang_code, lang_name in languages.items():
+        for lang_code, lang_name in LANGUAGE_NAMES.items():
             action = QAction(lang_name, self)
             action.setCheckable(True)
             action.triggered.connect(lambda checked, code=lang_code: self.changeLanguage(code))
             self.language_actions[lang_code] = action
             self.language_menu.addAction(action)
         
-        # Postavi default (srpski)
         self.language_actions[self.current_language].setChecked(True)
 
         # ✅ NOVI: Temperature Unit selector submenu
@@ -2104,8 +1401,8 @@ class WeatherWidget(QMainWindow):
         
         self.temp_unit_actions = {}
         temp_units = {
-            "celsius": "Celsius (°C)",
-            "fahrenheit": "Fahrenheit (°F)"
+            "celsius": self.t("celsius"),
+            "fahrenheit": self.t("fahrenheit")
         }
         
         for unit_code, unit_name in temp_units.items():
@@ -2123,8 +1420,8 @@ class WeatherWidget(QMainWindow):
         
         self.time_format_actions = {}
         time_formats = {
-            "24h": "24-hour (17:30)",
-            "12h": "12-hour (05:30 PM)"
+            "24h": self.t("time_24h"),
+            "12h": self.t("time_12h")
         }
         
         for format_code, format_name in time_formats.items():
@@ -2142,8 +1439,8 @@ class WeatherWidget(QMainWindow):
         
         self.unit_system_actions = {}
         unit_systems = {
-            "metric": "Metric (km/h, mbar)",
-            "imperial": "Imperial (mph, inHg)"
+            "metric": self.t("metric"),
+            "imperial": self.t("imperial")
         }
         
         for system_code, system_name in unit_systems.items():
@@ -2157,13 +1454,13 @@ class WeatherWidget(QMainWindow):
         self.unit_system_actions[self.unit_system].setChecked(True)
 
         # ✅ NOVI: Location Source selector submenu
-        self.location_source_menu = QMenu("📍 Izvor Lokacije", self)
+        self.location_source_menu = QMenu(self.t("tray_location_source"), self)
         
-        self.location_api_action = QAction("API Lokacija", self)
+        self.location_api_action = QAction(self.t("location_api"), self)
         self.location_api_action.setCheckable(True)
         self.location_api_action.triggered.connect(lambda: self.set_location_source('api'))
         
-        self.location_windows_action = QAction("Windows Lokacija", self)
+        self.location_windows_action = QAction(self.t("location_windows"), self)
         self.location_windows_action.setCheckable(True)
         self.location_windows_action.triggered.connect(lambda: self.set_location_source('windows'))
         
@@ -2176,11 +1473,11 @@ class WeatherWidget(QMainWindow):
         self.location_source_menu.addAction(self.location_api_action)
         self.location_source_menu.addAction(self.location_windows_action)
 
-        self.update_action = QAction("Osveži Vreme", self)
+        self.update_action = QAction(self.t("tray_refresh"), self)
         self.update_action.triggered.connect(self.updateWeather)
 
 
-        self.quit_action = QAction("Izađi", self)
+        self.quit_action = QAction(self.t("tray_exit"), self)
         self.quit_action.triggered.connect(QApplication.quit)
 
         tray_menu.addAction(self.show_action)
@@ -2279,16 +1576,16 @@ class WeatherWidget(QMainWindow):
 
         if self.widget_locked:
             self.lock_btn.setText("🔒")
-            tooltip_text = "Otključaj poziciju" if self.current_language == "sr" else "Unlock position"
-            msg_title = "Widget Zaključan" if self.current_language == "sr" else "Widget Locked"
-            msg_text = "Pozicija je fiksirana" if self.current_language == "sr" else "Position is fixed"
+            tooltip_text = self.t("unlock_position")
+            msg_title = self.t("widget_locked_title")
+            msg_text = self.t("widget_locked_msg")
             self.lock_btn.setToolTip(tooltip_text)
             self.tray_icon.showMessage(msg_title, msg_text, QSystemTrayIcon.Information, 2000)
         else:
             self.lock_btn.setText("🔓")
-            tooltip_text = "Zaključaj poziciju" if self.current_language == "sr" else "Lock position"
-            msg_title = "Widget Otključan" if self.current_language == "sr" else "Widget Unlocked"
-            msg_text = "Možeš pomerati widget" if self.current_language == "sr" else "You can move the widget"
+            tooltip_text = self.t("lock_position")
+            msg_title = self.t("widget_unlocked_title")
+            msg_text = self.t("widget_unlocked_msg")
             self.lock_btn.setToolTip(tooltip_text)
             self.tray_icon.showMessage(msg_title, msg_text, QSystemTrayIcon.Information, 2000)
 
@@ -2427,7 +1724,10 @@ class WeatherWidget(QMainWindow):
 
     def t(self, key):
         """Translation helper - returns translated text for current language"""
-        return self.translations[self.current_language].get(key, key)
+        lang = self.translations.get(self.current_language) or self.translations[DEFAULT_LANGUAGE]
+        if key in lang:
+            return lang[key]
+        return self.translations[DEFAULT_LANGUAGE].get(key, key)
     
     def celsius_to_fahrenheit(self, celsius):
         """Convert Celsius to Fahrenheit"""
@@ -2500,7 +1800,10 @@ class WeatherWidget(QMainWindow):
             print(f"🌐 Menjam jezik na: {lang_code}")
             
             # Update language
+            if lang_code not in self.translations:
+                lang_code = DEFAULT_LANGUAGE
             self.current_language = lang_code
+            self._holiday_cache = {}
             
             # Update checkmarks in menu
             for code, action in self.language_actions.items():
@@ -2516,11 +1819,10 @@ class WeatherWidget(QMainWindow):
             self.saveSettings()
             
             # Show notification (using NEW language)
-            msg_key = "lang_changed_msg_sr" if lang_code == "sr" else "lang_changed_msg_en"
             if hasattr(self, 'tray_icon'):
                 self.tray_icon.showMessage(
                     self.t("lang_changed_title"),
-                    self.t(msg_key),
+                    self.t("lang_changed_fmt").format(name=LANGUAGE_NAMES.get(lang_code, lang_code)),
                     QSystemTrayIcon.Information,
                     2000
                 )
@@ -2548,11 +1850,11 @@ class WeatherWidget(QMainWindow):
             self.saveSettings()
             
             # Show notification
-            unit_name = "Celsius (°C)" if unit_code == "celsius" else "Fahrenheit (°F)"
+            unit_name = self.t("celsius") if unit_code == "celsius" else self.t("fahrenheit")
             if hasattr(self, 'tray_icon'):
                 self.tray_icon.showMessage(
-                    "Temperature Unit Changed" if self.current_language == "en" else "Jedinica Temperature Promenjena",
-                    f"Temperature unit: {unit_name}",
+                    self.t("temp_unit_changed_title"),
+                    self.t("temp_unit_changed_fmt").format(name=unit_name),
                     QSystemTrayIcon.Information,
                     2000
                 )
@@ -2583,11 +1885,11 @@ class WeatherWidget(QMainWindow):
             self.saveSettings()
             
             # Show notification
-            format_name = "24-hour" if format_code == "24h" else "12-hour (AM/PM)"
+            format_name = self.t("time_24h") if format_code == "24h" else self.t("time_12h")
             if hasattr(self, 'tray_icon'):
                 self.tray_icon.showMessage(
-                    "Time Format Changed" if self.current_language == "en" else "Format Vremena Promenjen",
-                    f"Time format: {format_name}",
+                    self.t("time_format_changed_title"),
+                    self.t("time_format_changed_fmt").format(name=format_name),
                     QSystemTrayIcon.Information,
                     2000
                 )
@@ -2615,11 +1917,11 @@ class WeatherWidget(QMainWindow):
             self.saveSettings()
             
             # Show notification
-            system_name = "Metric (km/h, mbar)" if system_code == "metric" else "Imperial (mph, inHg)"
+            system_name = self.t("metric") if system_code == "metric" else self.t("imperial")
             if hasattr(self, 'tray_icon'):
                 self.tray_icon.showMessage(
-                    "Unit System Changed" if self.current_language == "en" else "Sistem Merenja Promenjen",
-                    f"Units: {system_name}",
+                    self.t("unit_system_changed_title"),
+                    self.t("unit_system_changed_fmt").format(name=system_name),
                     QSystemTrayIcon.Information,
                     2000
                 )
@@ -2648,6 +1950,15 @@ class WeatherWidget(QMainWindow):
                     self.offline_status_label.setText(self.t('offline_waiting'))
 
             
+            # Placeholders shown before the first successful load
+            def _all(key):
+                return {lang.get(key) for lang in self.translations.values()}
+            if self.city_label.text() in _all("city_placeholder"):
+                self.city_label.setText(self.t("city_placeholder"))
+            for lbl in (self.desc_label, self.precip_alert_label, self.weather_alert_label):
+                if lbl.text() in _all("loading"):
+                    lbl.setText(self.t("loading"))
+
             # Info panel labels
             self.feels_text.setText(self.t("feels_like"))
             self.humid_text.setText(self.t("humidity"))
@@ -2670,7 +1981,7 @@ class WeatherWidget(QMainWindow):
             self.forecast_5day_title.setText(self.t("forecast_5day_title"))
             
             # Update date format
-            self.date_label.setText(self.format_date_serbian(datetime.now()))
+            self.refreshDateLabel()
             
             # Tray menu items
             self.show_action.setText(self.t("tray_show"))
@@ -2687,21 +1998,13 @@ class WeatherWidget(QMainWindow):
             self.time_format_menu.setTitle(f"{time_icon} {self.t('time_format').replace(':', '')}")
             self.unit_system_menu.setTitle(f"{unit_icon} {self.t('unit_system').replace(':', '')}")
             
-            # ✅ Ažuriraj tekstove opcija u Time Format meniju
-            if self.current_language == "sr":
-                self.time_format_actions["24h"].setText("24-satni (17:30)")
-                self.time_format_actions["12h"].setText("12-satni (05:30 PM)")
-            else:
-                self.time_format_actions["24h"].setText("24-hour (17:30)")
-                self.time_format_actions["12h"].setText("12-hour (05:30 PM)")
-            
-            # ✅ Ažuriraj tekstove opcija u Unit System meniju
-            if self.current_language == "sr":
-                self.unit_system_actions["metric"].setText("Metrički (km/h, mbar)")
-                self.unit_system_actions["imperial"].setText("Imperijalni (mph, inHg)")
-            else:
-                self.unit_system_actions["metric"].setText("Metric (km/h, mbar)")
-                self.unit_system_actions["imperial"].setText("Imperial (mph, inHg)")
+            self.language_menu.setTitle(self.t("tray_language"))
+            self.temp_unit_actions["celsius"].setText(self.t("celsius"))
+            self.temp_unit_actions["fahrenheit"].setText(self.t("fahrenheit"))
+            self.time_format_actions["24h"].setText(self.t("time_24h"))
+            self.time_format_actions["12h"].setText(self.t("time_12h"))
+            self.unit_system_actions["metric"].setText(self.t("metric"))
+            self.unit_system_actions["imperial"].setText(self.t("imperial"))
             
             self.location_source_menu.setTitle(self.t("tray_location_source"))
             self.location_api_action.setText(self.t("location_api"))
@@ -2712,11 +2015,9 @@ class WeatherWidget(QMainWindow):
             # Lock button
             if hasattr(self, 'lock_btn'):
                 if self.widget_locked:
-                    tooltip_text = "Otključaj poziciju" if self.current_language == "sr" else "Unlock position"
-                    self.lock_btn.setToolTip(tooltip_text)
+                    self.lock_btn.setToolTip(self.t("unlock_position"))
                 else:
-                    tooltip_text = "Zaključaj poziciju" if self.current_language == "sr" else "Lock position"
-                    self.lock_btn.setToolTip(tooltip_text)
+                    self.lock_btn.setToolTip(self.t("lock_position"))
             
             print(f"✅ UI ažuriran na jezik: {self.current_language}")
             # Last updated / status texts (translate when language changes)
@@ -2779,33 +2080,14 @@ class WeatherWidget(QMainWindow):
             return False
 
     def show_windows_location_disabled_popup(self):
-        """Prikaži uputstvo (SR/EN) kako da se uključi Windows Location."""
+        """Show instructions (in the UI language) on how to enable Windows Location."""
         msg = QMessageBox()
         msg.setIcon(QMessageBox.Warning)
         msg.setStandardButtons(QMessageBox.Ok)
 
-        if self.current_language == "sr":
-            msg.setWindowTitle("Windows lokacija nije uključena")
-            msg.setText("⚠️ Windows lokacija (Location services) je isključena!")
-            msg.setInformativeText(
-                "<b>Ako želiš da koristiš Windows lokaciju u widgetu:</b><br><br>"
-                "1) Otvori <b>Podešavanja</b> (⊞ Win + I)<br>"
-                "2) Idi na <b>Privatnost i bezbednost → Lokacija</b><br>"
-                "3) Uključi <b>Usluge lokacije</b> (Location services)<br>"
-                "4) Uključi i <b>Dozvoli aplikacijama pristup lokaciji</b><br><br>"
-                "<i>Napomena: Nekad je potreban restart widgeta nakon promene.</i>"
-            )
-        else:
-            msg.setWindowTitle("Windows Location Not Enabled")
-            msg.setText("⚠️ Windows Location (Location services) is turned off!")
-            msg.setInformativeText(
-                "<b>If you want the widget to use Windows Location:</b><br><br>"
-                "1) Open <b>Settings</b> (⊞ Win + I)<br>"
-                "2) Go to <b>Privacy & Security → Location</b><br>"
-                "3) Turn on <b>Location services</b><br>"
-                "4) Enable <b>Let apps access your location</b><br><br>"
-                "<i>Note: A widget restart may be required after changing this.</i>"
-            )
+        msg.setWindowTitle(self.t("winloc_off_title"))
+        msg.setText(self.t("winloc_off_text"))
+        msg.setInformativeText(self.t("winloc_off_html"))
 
         msg.exec_()
 
@@ -2935,29 +2217,36 @@ class WeatherWidget(QMainWindow):
             traceback.print_exc()
             return None, None, None
 
-    def get_city_from_coords(self, lat, lon):
-        """Reverse geocoding - dobij ime grada iz koordinata"""
+    def reverse_geocode(self, lat, lon):
+        """Reverse geocoding (Nominatim) -> (city name in UI language, country code). Cached."""
+        lang = SERVICE_LANGUAGE_CODES.get(self.current_language, {}).get("nominatim", "en")
+        key = (round(lat, 2), round(lon, 2), lang)
+        if key in self._reverse_geo_cache:
+            return self._reverse_geo_cache[key]
         try:
-            # ✅ UVEK koristi engleski (accept-language=en) da bi dobio latinicu
-            # normalizeCityName() će kasnije primeniti pravilnu lokalizaciju
-            url = f"https://nominatim.openstreetmap.org/reverse?format=json&lat={lat}&lon={lon}&accept-language=en"
-            headers = {'User-Agent': 'WeatherWidget/2.0'}
+            url = (f"https://nominatim.openstreetmap.org/reverse?format=json&lat={lat}&lon={lon}"
+                   f"&zoom=10&accept-language={lang}")
+            headers = {'User-Agent': 'DesktopWeatherWidget/2.3'}
             response = self.session.get(url, headers=headers, timeout=5)
             if response.status_code == 200:
                 data = response.json()
                 address = data.get('address', {})
-                city = address.get('city') or address.get('town') or address.get('village', 'Unknown')
-                
-                # ✅ KONVERZIJA IZ ĆIRILICE U LATINICU (ako API vrati ćirilicu)
-                if self.is_cyrillic(city):
-                    original_name = city
-                    city = self.cyrillic_to_latin(city)
-                    print(f"🔤 Konvertovano: {original_name} -> {city}")
-                
-                return city
+                city = (address.get('city') or address.get('town') or address.get('village')
+                        or address.get('municipality') or address.get('county') or address.get('state'))
+                country = (address.get('country_code') or '').upper() or None
+                result = (city, country)
+                self._reverse_geo_cache[key] = result
+                return result
         except Exception as e:
-            print(f"❌ Reverse geocoding greška: {e}")
-        return "Unknown Location"
+            print(f"❌ Reverse geocoding error: {e}")
+        return (None, None)
+
+    def get_city_from_coords(self, lat, lon):
+        """Reverse geocoding - city name from coordinates (also records the country)."""
+        city, country = self.reverse_geocode(lat, lon)
+        if country:
+            self.set_location_country(country)
+        return city or "Unknown Location"
 
     def set_location_source(self, source):
         """Promeni izvor lokacije (api ili windows)"""
@@ -3065,7 +2354,14 @@ class WeatherWidget(QMainWindow):
         self.use_auto_location = self.settings.value('use_auto_location', True, type=bool)
         self.current_location = self.settings.value('current_location', 'Belgrade', type=str)
         self.refresh_interval = self.settings.value('refresh_interval', 300000, type=int)
-        self.current_language = self.settings.value('language', 'en', type=str)  # ✅ Load saved language
+        saved_language = self.settings.value('language', '', type=str)
+        if saved_language in TRANSLATIONS:
+            self.current_language = saved_language
+        else:
+            # First run (or a removed language such as the old 'sr'): follow the OS language
+            self.current_language = detect_system_language(QLocale.system().name())
+            if self.current_language not in TRANSLATIONS:
+                self.current_language = DEFAULT_LANGUAGE
 
         self.widget_size_label = self.settings.value('widget_size', 'Full HD (1920x1080)', type=str)
         self.widget_width = self.settings.value('widget_width', 420, type=int)
@@ -3156,150 +2452,42 @@ class WeatherWidget(QMainWindow):
         self.saveSettings()
         event.accept()
 
-    def is_cyrillic(self, text):
-        cyrillic_chars = set('абвгдђежзијклљмнњопрстћуфхцчџш')
-        cyrillic_chars.update('АБВГДЂЕЖЗИЈКЛЉМНЊОПРСТЋУФХЦЧЏШ')
-        return any(char in cyrillic_chars for char in text)
-
-    def cyrillic_to_latin(self, text):
-        """Konvertuj srpsku ćirilicu u latinicu"""
-        cyrillic_map = {
-            'А': 'A', 'Б': 'B', 'В': 'V', 'Г': 'G', 'Д': 'D', 'Ђ': 'Đ', 'Е': 'E',
-            'Ж': 'Ž', 'З': 'Z', 'И': 'I', 'Ј': 'J', 'К': 'K', 'Л': 'L', 'Љ': 'Lj',
-            'М': 'M', 'Н': 'N', 'Њ': 'Nj', 'О': 'O', 'П': 'P', 'Р': 'R', 'С': 'S',
-            'Т': 'T', 'Ћ': 'Ć', 'У': 'U', 'Ф': 'F', 'Х': 'H', 'Ц': 'C', 'Ч': 'Č',
-            'Џ': 'Dž', 'Ш': 'Š',
-            'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'ђ': 'đ', 'е': 'e',
-            'ж': 'ž', 'з': 'z', 'и': 'i', 'ј': 'j', 'к': 'k', 'л': 'l', 'љ': 'lj',
-            'м': 'm', 'н': 'n', 'њ': 'nj', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's',
-            'т': 't', 'ћ': 'ć', 'у': 'u', 'ф': 'f', 'х': 'h', 'ц': 'c', 'ч': 'č',
-            'џ': 'dž', 'ш': 'š'
-        }
-        
-        result = ''
-        for char in text:
-            result += cyrillic_map.get(char, char)
-        return result
-
-
     def normalizeCityName(self, city_name):
-        """Normalize city name for display (capitalize properly)"""
-        # City name mappings (English translations)
-        city_translations = {
-            "beograd": "Belgrade" if self.current_language == "en" else "Beograd",
-            "belgrade": "Belgrade" if self.current_language == "en" else "Beograd",
-            "novi sad": "Novi Sad",
-            "niš": "Niš" if self.current_language == "sr" else "Nis",
-            "nis": "Niš" if self.current_language == "sr" else "Nis",
-            "kragujevac": "Kragujevac",
-            "subotica": "Subotica",
-            "zaječar": "Zaječar" if self.current_language == "sr" else "Zajecar",
-            "zajecar": "Zaječar" if self.current_language == "sr" else "Zajecar",
-            "zaje\u010dar": "Zaječar" if self.current_language == "sr" else "Zajecar",  # Unicode č
-            "leskovac": "Leskovac",
-            "čačak": "Čačak" if self.current_language == "sr" else "Cacak",
-            "cacak": "Čačak" if self.current_language == "sr" else "Cacak",
-            "smederevo": "Smederevo",
-            "novi pazar": "Novi Pazar",
-            "pancevo": "Pančevo" if self.current_language == "sr" else "Pancevo",
-            "pančevo": "Pančevo" if self.current_language == "sr" else "Pancevo",
-        }
-        
-        # Try lowercase lookup first
-        normalized = city_translations.get(city_name.lower())
-        if normalized:
-            return normalized
-        
-        # Otherwise capitalize each word
-        return city_name.title()
-    
+        """Normalize city name for display."""
+        if not city_name:
+            return ""
+        # Only title-case pure ASCII names; CJK and other scripts are left untouched.
+        if city_name.isascii() and city_name.islower():
+            return city_name.title()
+        return city_name
+
     def getCityCoordinates(self, city_name):
-        """Dobij koordinate grada koristeći Open-Meteo Geocoding API"""
+        """Look up city coordinates with the Open-Meteo Geocoding API (name in UI language)."""
         try:
-            # ✅ TRAŽI VIŠE REZULTATA (count=5) da nađemo pravi grad
-            geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={city_name}&count=5&language=sr&format=json"
-            response = self.session.get(geo_url, timeout=10)
+            lang = SERVICE_LANGUAGE_CODES.get(self.current_language, {}).get("geocoding", "en")
+            response = self.session.get(
+                "https://geocoding-api.open-meteo.com/v1/search",
+                params={"name": city_name, "count": 1, "language": lang, "format": "json"},
+                timeout=10,
+            )
 
             if response.status_code == 200:
                 data = response.json()
-                if 'results' in data and len(data['results']) > 0:
-                    result = None
-                    
-                    # ✅ PRIORITIZUJ SRBIJU - traži prvo RS
-                    for r in data['results']:
-                        if r.get('country_code') == 'RS':
-                            result = r
-                            print(f"✅ Našao grad u Srbiji: {r['name']} ({r['latitude']}, {r['longitude']})")
-                            break
-                    
-                    # Ako nema u Srbiji, uzmi prvi rezultat
-                    if not result:
-                        result = data['results'][0]
-                        print(f"ℹ️ Grad nije u Srbiji, koristim: {result['name']}, {result.get('country', 'N/A')}")
-                    
-                    city_name = result['name']
-                    
-                    # ✅ KONVERZIJA IZ ĆIRILICE U LATINICU (ako API vrati ćirilicu)
-                    if self.is_cyrillic(city_name):
-                        original_name = city_name
-                        city_name = self.cyrillic_to_latin(city_name)
-                        print(f"🔤 Konvertovano: {original_name} -> {city_name}")
-                    
-                    # Kompletna mapa srpskih gradova (latinica)
-                    city_map = {
-                        # Glavni gradovi
-                        'Belgrade': 'Beograd', 'Beograd': 'Beograd',
-                        'Novi Sad': 'Novi Sad', 'Niš': 'Niš', 'Nis': 'Niš',
-                        'Kragujevac': 'Kragujevac', 'Subotica': 'Subotica', 'Zrenjanin': 'Zrenjanin',
-                        
-                        # Gradovi sa č, ć, š, ž, đ
-                        'Pančevo': 'Pančevo', 'Pancevo': 'Pančevo', 
-                        'Čačak': 'Čačak', 'Cacak': 'Čačak',
-                        'Kruševac': 'Kruševac', 'Krusevac': 'Kruševac',
-                        'Šabac': 'Šabac', 'Sabac': 'Šabac',
-                        'Užice': 'Užice', 'Uzice': 'Užice',
-                        'Zaječar': 'Zaječar', 'Zajecar': 'Zaječar',
-                        'Požarevac': 'Požarevac', 'Pozarevac': 'Požarevac',
-                        'Knjaževac': 'Knjaževac', 'Knjazevac': 'Knjaževac',
-                        'Sremska Mitrovica': 'Sremska Mitrovica',
-                        
-                        # Ostali gradovi
-                        'Leskovac': 'Leskovac', 'Valjevo': 'Valjevo', 'Smederevo': 'Smederevo',
-                        'Sombor': 'Sombor', 'Pirot': 'Pirot', 'Kraljevo': 'Kraljevo',
-                        'Vranje': 'Vranje', 'Kikinda': 'Kikinda', 'Prokuplje': 'Prokuplje',
-                        'Jagodina': 'Jagodina', 'Bor': 'Bor', 'Negotin': 'Negotin',
-                        'Paraćin': 'Paraćin', 'Paracin': 'Paraćin',
-                        'Loznica': 'Loznica', 'Aranđelovac': 'Aranđelovac', 'Arandjelovac': 'Aranđelovac',
-                        'Ruma': 'Ruma', 'Inđija': 'Inđija', 'Indjija': 'Inđija',
-                        'Vršac': 'Vršac', 'Vrsac': 'Vršac',
-                        'Aleksandrovac': 'Aleksandrovac', 'Bečej': 'Bečej', 'Becej': 'Bečej',
-                        'Kovačica': 'Kovačica', 'Kovacica': 'Kovačica',
-                        'Bačka Palanka': 'Bačka Palanka', 'Backa Palanka': 'Bačka Palanka',
-                        'Bačka Topola': 'Bačka Topola', 'Backa Topola': 'Bačka Topola',
-                        'Novi Pazar': 'Novi Pazar', 'Senta': 'Senta', 'Apatin': 'Apatin',
-                        'Stari Grad': 'Beograd',  # Deo Beograda
-                        'Zemun': 'Zemun', 'Semlin': 'Zemun',
-                        
-                        # Ako API vrati samo "Serbia" 
-                        'Serbia': 'Beograd'
-                    }
-
-                    if city_name in city_map:
-                        city_name = city_map[city_name]
-
+                if data.get('results'):
+                    result = data['results'][0]
+                    print(f"✅ Found: {result['name']}, {result.get('country', 'N/A')}")
                     return {
-                        'city': city_name,
+                        'city': result['name'],
                         'lat': result['latitude'],
                         'lon': result['longitude'],
-                        'country': result.get('country_code', 'RS')
+                        'country': (result.get('country_code') or '').upper() or None
                     }
-                    
+
         except Exception as e:
-            print(f"❌ Greška geocoding: {e}")
-        
+            print(f"❌ Geocoding error: {e}")
+
         return None
 
-    
     def getAutoLocation(self):
         try:
             response = self.session.get('http://ip-api.com/json/', timeout=5)
@@ -3308,10 +2496,10 @@ class WeatherWidget(QMainWindow):
                 lat = data.get('lat')
                 lon = data.get('lon')
                 city = data.get('city', 'Belgrade')
-                return {'city': city, 'lat': lat, 'lon': lon}
+                return {'city': city, 'lat': lat, 'lon': lon, 'country': data.get('countryCode')}
         except:
             pass
-        return {'city': 'Belgrade', 'lat': 44.8167, 'lon': 20.4667}
+        return {'city': 'Belgrade', 'lat': 44.8167, 'lon': 20.4667, 'country': 'RS'}
 
     def updateWeather(self):
         """Ažuriraj vremenske podatke sa Open-Meteo API"""
@@ -3365,7 +2553,7 @@ class WeatherWidget(QMainWindow):
                             lat, lon = location_data['lat'], location_data['lon']
                             city_name = location_data['city']
                         else:
-                            self.desc_label.setText(f"❌ Grad '{self.current_location}' nije pronađen")
+                            self.desc_label.setText(self.t("city_not_found_fmt").format(city=self.current_location))
                             return
                 else:
                     # Uspešno dobio Windows lokaciju
@@ -3388,15 +2576,25 @@ class WeatherWidget(QMainWindow):
                 else:
                     location_data = self.getCityCoordinates(self.current_location)
                     if not location_data:
-                        self.desc_label.setText(f"❌ Grad '{self.current_location}' nije pronađen")
+                        self.desc_label.setText(self.t("city_not_found_fmt").format(city=self.current_location))
                         return
 
                 if not location_data or 'lat' not in location_data:
-                    self.desc_label.setText("❌ Greška pri lociranju")
+                    self.desc_label.setText(self.t("location_error"))
                     return
 
                 lat, lon = location_data['lat'], location_data['lon']
                 city_name = location_data['city']
+
+            # ✅ Country of the location -> public holidays; city name in the UI language
+            if location_data and location_data.get('country'):
+                self.set_location_country(location_data['country'])
+            if self.location_source != 'windows' and self.use_auto_location and self.current_language != DEFAULT_LANGUAGE:
+                localized_city, rg_country = self.reverse_geocode(lat, lon)
+                if localized_city:
+                    city_name = localized_city
+                if rg_country:
+                    self.set_location_country(rg_country)
 
             print(f"🔄 Učitavam vreme za: {city_name}")
 
@@ -3459,12 +2657,12 @@ class WeatherWidget(QMainWindow):
                 if current_rain > 0:
                     # Pada kiša - override weather_code!
                     weather_icon = "🌧️"
-                    desc = "Kiša" if self.current_language == "sr" else "Rain"
+                    desc = self.t("rain_desc")
                     print(f"   ✅ OPIS: Kiša (rain={current_rain}mm mereno)")
                 elif current_snow > 0:
                     # Pada sneg - override weather_code!
                     weather_icon = "❄️"
-                    desc = "Sneg" if self.current_language == "sr" else "Snow"
+                    desc = self.t("snow_desc")
                     print(f"   ✅ OPIS: Sneg (snowfall={current_snow}mm mereno)")
                 else:
                     # Normalno - koristi weather_code
@@ -3553,12 +2751,12 @@ class WeatherWidget(QMainWindow):
                 
             else:
                 # API greška - resetuj sve labele
-                self.desc_label.setText(f"❌ API greška: {response.status_code}")
+                self.desc_label.setText(self.t("api_error_fmt").format(code=response.status_code))
                 temp_symbol = self.get_temp_symbol()
                 self.temp_label.setText(f"--{temp_symbol}")
-                error_text = "Greška" if self.current_language == "sr" else "Error"
+                error_text = self.t("error")
                 self.precip_alert_label.setText(f"⚠️ {error_text}")
-                no_data_text = "Nema podataka" if self.current_language == "sr" else "No data"
+                no_data_text = self.t("no_data")
                 self.weather_alert_label.setText(f"⚠️ {no_data_text}")
                 
                 # ✅ Resetuj i 5-day prognozu
@@ -3571,12 +2769,12 @@ class WeatherWidget(QMainWindow):
 
         except Exception as e:
             # Exception - resetuj sve labele
-            self.desc_label.setText(f"❌ Greška: {str(e)}")
+            self.desc_label.setText(self.t("error_fmt").format(msg=str(e)))
             temp_symbol = self.get_temp_symbol()
             self.temp_label.setText(f"--{temp_symbol}")
-            error_text = "Greška" if self.current_language == "sr" else "Error"
+            error_text = self.t("error")
             self.precip_alert_label.setText(f"⚠️ {error_text}")
-            no_data_text = "Nema podataka" if self.current_language == "sr" else "No data"
+            no_data_text = self.t("no_data")
             self.weather_alert_label.setText(f"⚠️ {no_data_text}")
             
             # ✅ Resetuj i 5-day prognozu
@@ -3654,28 +2852,25 @@ class WeatherWidget(QMainWindow):
                 weather_icon, desc = self.getWeatherDescription(weather_code)
                 
                 date_obj = datetime.fromisoformat(date_str)
-                day_name = date_obj.strftime('%A').lower()
-                
-                # Translation key mapping
-                day_key_map = {
-                    'monday': 'monday',
-                    'tuesday': 'tuesday',
-                    'wednesday': 'wednesday',
-                    'thursday': 'thursday',
-                    'friday': 'friday',
-                    'saturday': 'saturday',
-                    'sunday': 'sunday'
-                }
-                
-                day_key = day_key_map.get(day_name, day_name)
-                day_translated = self.t(day_key).capitalize()  # "Pon" ili "Mon"
-                date_display = date_obj.strftime('%d.%m')
-                
+                day_text = self.format_forecast_day(date_obj)
+                holiday_name = self.get_holiday_name(date_obj)
+
                 # ✅ CAPITALIZE description (oblačno → Oblačno)
                 desc_capitalized = desc.capitalize() if desc else desc
                 
                 temp_symbol = self.get_temp_symbol()
-                self.forecast_labels[i]['day'].setText(f"{day_translated} {date_display}")
+                day_label = self.forecast_labels[i]['day']
+                row_widget = day_label.parentWidget()
+                if holiday_name:
+                    day_label.setText(f"{day_text} {self.t('holiday_prefix')}")
+                    day_label.setStyleSheet("color: #FF8A80; font-size: 13px; font-weight: bold; min-width: 70px;")
+                    if row_widget is not None:
+                        row_widget.setToolTip(f"{self.t('holiday_prefix')} {holiday_name}")
+                else:
+                    day_label.setText(day_text)
+                    day_label.setStyleSheet("color: white; font-size: 13px; font-weight: bold; min-width: 70px;")
+                    if row_widget is not None:
+                        row_widget.setToolTip("")
                 self.forecast_labels[i]['desc'].setText(f"{weather_icon} {desc_capitalized}")
                 self.forecast_labels[i]['temp'].setText(f"{temp_min}{temp_symbol} / {temp_max}{temp_symbol}")
             
@@ -3694,10 +2889,19 @@ class WeatherWidget(QMainWindow):
                 self.forecast_labels[i]['temp'].setText("--- / ---")
             
             # ✅ Resetuj i padavine/hourly
-            error_text = "Greška" if self.current_language == "sr" else "Error"
+            error_text = self.t("error")
             self.precip_alert_label.setText(f"⚠️ {error_text}")
-            no_data_text = "Nema podataka" if self.current_language == "sr" else "No data"
+            no_data_text = self.t("no_data")
             self.weather_alert_label.setText(f"⚠️ {no_data_text}")
+
+    def format_duration(self, minutes):
+        """Localized duration: '45 min', '1h', '1h 15min' ..."""
+        if minutes < 60:
+            return self.t("dur_min_fmt").format(m=minutes)
+        hours, rem = divmod(minutes, 60)
+        if rem == 0:
+            return self.t("dur_h_fmt").format(h=hours)
+        return self.t("dur_hm_fmt").format(h=hours, m=rem)
 
     def checkRainSoon(self, minutely_data):
         """
@@ -3750,63 +2954,14 @@ class WeatherWidget(QMainWindow):
             if prob >= 60 or precip_val >= 0.1:
                 minutes = (i + 1) * 15
                 
-                # ✅ Razlikuj kišu od snega!
-                if snow_val > 0:
-                    # SNEG!
-                    if self.current_language == "sr":
-                        if minutes < 60:
-                            text = f"Sneg za {minutes} min ({prob}%)"
-                        else:
-                            hours = minutes // 60
-                            remaining_min = minutes % 60
-                            if remaining_min == 0:
-                                text = f"Sneg za {hours}h ({prob}%)"
-                            else:
-                                text = f"Sneg za {hours}h {remaining_min}min ({prob}%)"
-                    else:
-                        if minutes < 60:
-                            text = f"Snow in {minutes} min ({prob}%)"
-                        else:
-                            hours = minutes // 60
-                            remaining_min = minutes % 60
-                            if remaining_min == 0:
-                                text = f"Snow in {hours}h ({prob}%)"
-                            else:
-                                text = f"Snow in {hours}h {remaining_min}min ({prob}%)"
-                    
-                    return ("snow_soon", text, prob)
-                else:
-                    # KIŠA ili generalna padavina
-                    if self.current_language == "sr":
-                        if minutes < 60:
-                            text = f"Kiša za {minutes} min ({prob}%)"
-                        else:
-                            hours = minutes // 60
-                            remaining_min = minutes % 60
-                            if remaining_min == 0:
-                                text = f"Kiša za {hours}h ({prob}%)"
-                            else:
-                                text = f"Kiša za {hours}h {remaining_min}min ({prob}%)"
-                    else:
-                        if minutes < 60:
-                            text = f"Rain in {minutes} min ({prob}%)"
-                        else:
-                            hours = minutes // 60
-                            remaining_min = minutes % 60
-                            if remaining_min == 0:
-                                text = f"Rain in {hours}h ({prob}%)"
-                            else:
-                                text = f"Rain in {hours}h {remaining_min}min ({prob}%)"
-                    
-                    return ("rain_soon", text, prob)
+                fmt_key = "snow_soon_fmt" if snow_val > 0 else "rain_soon_fmt"
+                text = self.t(fmt_key).format(dur=self.format_duration(minutes), p=prob)
+                return ("snow_soon" if snow_val > 0 else "rain_soon", text, prob)
         
         # Proveri da li ima MOGUĆE kiše (30-59%)
         max_prob = max(probs[start_index:start_index+8]) if start_index is not None and start_index < len(probs) else 0
         if max_prob >= 30:
-            if self.current_language == "sr":
-                text = f"Moguća kiša ({max_prob}%)"
-            else:
-                text = f"Possible rain ({max_prob}%)"
+            text = self.t("possible_rain_fmt").format(p=max_prob)
             return ("possible", text, max_prob)
         
         # NO RAIN u sledećih 2h
@@ -3828,13 +2983,13 @@ class WeatherWidget(QMainWindow):
             current_snow = current.get('snowfall', 0)
             
             if current_rain > 0:
-                rain_text = "Kiša SADA!" if self.current_language == "sr" else "Rain NOW!"
+                rain_text = self.t("rain_now")
                 self.precip_alert_label.setText(f"🌧️ {rain_text}")
                 print(f"   ✅ TRENUTNA KIŠA: rain={current_rain}mm (mereno!)")
                 return
             
             if current_snow > 0:
-                snow_text = "Sneg SADA!" if self.current_language == "sr" else "Snow NOW!"
+                snow_text = self.t("snow_now")
                 self.precip_alert_label.setText(f"❄️ {snow_text}")
                 print(f"   ✅ TRENUTNI SNEG: snowfall={current_snow}mm (mereno!)")
                 return
@@ -3844,21 +2999,21 @@ class WeatherWidget(QMainWindow):
             
             # Kiša kodovi: 51,53,55,56,57,61,63,65,66,67,80,81,82
             if current_code in [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82]:
-                rain_text = "Kiša SADA!" if self.current_language == "sr" else "Rain NOW!"
+                rain_text = self.t("rain_now")
                 self.precip_alert_label.setText(f"🌧️ {rain_text}")
                 print(f"   ✅ TRENUTNA KIŠA: weather_code={current_code}")
                 return
             
             # Sneg kodovi: 71,73,75,77,85,86
             elif current_code in [71, 73, 75, 77, 85, 86]:
-                snow_text = "Sneg SADA!" if self.current_language == "sr" else "Snow NOW!"
+                snow_text = self.t("snow_now")
                 self.precip_alert_label.setText(f"❄️ {snow_text}")
                 print(f"   ✅ TRENUTNI SNEG: weather_code={current_code}")
                 return
             
             # Oluja kodovi: 95,96,99
             elif current_code in [95, 96, 99]:
-                storm_text = "Oluja SADA!" if self.current_language == "sr" else "Storm NOW!"
+                storm_text = self.t("storm_now")
                 self.precip_alert_label.setText(f"⛈️ {storm_text}")
                 print(f"   ✅ TRENUTNA OLUJA: weather_code={current_code}")
                 return
@@ -3937,49 +3092,33 @@ class WeatherWidget(QMainWindow):
                 code_check_passed = (code in [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82]) or (precip_prob > 50)
                 
                 if has_rain_risk and code_check_passed:
-                    if hours_until == 1:
-                        # Prikaži verovatnoću ako postoji
-                        if precip_prob > 0:
-                            text = f"{self.t('rain_in')} 1h ({precip_prob}%)"
-                        else:
-                            text = f"{self.t('rain_in')} 1h"
+                    dur = self.format_duration(hours_until * 60)
+                    if precip_prob > 0:
+                        text = self.t("rain_soon_fmt").format(dur=dur, p=precip_prob)
                     else:
-                        if precip_prob > 0:
-                            text = f"{self.t('rain_in')} {hours_until}h ({precip_prob}%)"
-                        else:
-                            text = f"{self.t('rain_in')} {hours_until}h"
+                        text = self.t("rain_soon_noprob_fmt").format(dur=dur)
                     print(f"   ✅ PRONAĐENA KIŠA: {time_str} (za {hours_until}h, prob={precip_prob}%, rain={rain_val:.2f}mm)")
                     self.precip_alert_label.setText(f"🌧️ {text}")
                     return
                 
                 # Sneg: relaksiran code check za visoke verovatnoće
                 elif has_rain_risk and ((code in [71, 73, 75, 77, 85, 86]) or (precip_prob > 50)):
-                    if hours_until == 1:
-                        if precip_prob > 0:
-                            text = f"{self.t('snow_in')} 1h ({precip_prob}%)"
-                        else:
-                            text = f"{self.t('snow_in')} 1h"
+                    dur = self.format_duration(hours_until * 60)
+                    if precip_prob > 0:
+                        text = self.t("snow_soon_fmt").format(dur=dur, p=precip_prob)
                     else:
-                        if precip_prob > 0:
-                            text = f"{self.t('snow_in')} {hours_until}h ({precip_prob}%)"
-                        else:
-                            text = f"{self.t('snow_in')} {hours_until}h"
+                        text = self.t("snow_soon_noprob_fmt").format(dur=dur)
                     print(f"   ✅ PRONAĐEN SNEG: {time_str} (za {hours_until}h, prob={precip_prob}%, precip={precip_val:.2f}mm)")
                     self.precip_alert_label.setText(f"❄️ {text}")
                     return
                 
                 # Oluja: relaksiran code check za visoke verovatnoće
                 elif has_rain_risk and ((code in [95, 96, 99]) or (precip_prob > 70)):
-                    if hours_until == 1:
-                        if precip_prob > 0:
-                            text = f"{self.t('storm_in')} 1h ({precip_prob}%)"
-                        else:
-                            text = f"{self.t('storm_in')} 1h"
+                    dur = self.format_duration(hours_until * 60)
+                    if precip_prob > 0:
+                        text = self.t("storm_soon_fmt").format(dur=dur, p=precip_prob)
                     else:
-                        if precip_prob > 0:
-                            text = f"{self.t('storm_in')} {hours_until}h ({precip_prob}%)"
-                        else:
-                            text = f"{self.t('storm_in')} {hours_until}h"
+                        text = self.t("storm_soon_noprob_fmt").format(dur=dur)
                     print(f"   ✅ PRONAĐENA OLUJA: {time_str} (za {hours_until}h, prob={precip_prob}%, rain={rain_val:.2f}mm)")
                     self.precip_alert_label.setText(f"⛈️ {text}")
                     return
@@ -3989,7 +3128,7 @@ class WeatherWidget(QMainWindow):
             
         except Exception as e:
             print(f"❌ Rain alert greška: {e}")
-            error_text = "Greška" if self.current_language == "sr" else "Error"
+            error_text = self.t("error")
             self.precip_alert_label.setText(f"⚠️ {error_text}")
 
     def updateHourlyForecast(self, weather_data):
@@ -3998,7 +3137,7 @@ class WeatherWidget(QMainWindow):
             hourly = weather_data.get('hourly', {})
             
             if not hourly:
-                no_data_text = "Nema podataka" if self.current_language == "sr" else "No data"
+                no_data_text = self.t("no_data")
                 self.weather_alert_label.setText(f"⚠️ {no_data_text}")
                 self.hourly_forecast_data = []
                 return
@@ -4082,10 +3221,10 @@ class WeatherWidget(QMainWindow):
                 
                 if code in snow_codes:
                     # SNEG!
-                    precip_label = "snow" if self.current_language == "en" else "sneg"
+                    precip_label = self.t("snow_word")
                 else:
                     # KIŠA (default)
-                    precip_label = "rain" if self.current_language == "en" else "kiša"
+                    precip_label = self.t("rain_word")
                 
                 # Tekst za label - kompaktan prikaz
                 temp_symbol = self.get_temp_symbol()
@@ -4097,12 +3236,12 @@ class WeatherWidget(QMainWindow):
                 self.weather_alert_label.setText(label_text)
                 print(f"✅ Satna prognoza: {label_text} (ukupno {len(self.hourly_forecast_data)} sati)")
             else:
-                no_forecast_text = "Nema prognoze" if self.current_language == "sr" else "No forecast"
+                no_forecast_text = self.t("no_forecast")
                 self.weather_alert_label.setText(f"⚠️ {no_forecast_text}")
                 
         except Exception as e:
             print(f"❌ Hourly forecast greška: {e}")
-            error_text = "Greška" if self.current_language == "sr" else "Error"
+            error_text = self.t("error")
             self.weather_alert_label.setText(f"⚠️ {error_text}")
             self.hourly_forecast_data = []
 
