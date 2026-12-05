@@ -6,9 +6,10 @@ Settings window. Every change is applied immediately through the `host`
 import threading
 
 import requests
-from PyQt5.QtCore import QObject, Qt, pyqtSignal
-from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
-                             QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QRadioButton,
+from PyQt5.QtCore import QEvent, QObject, Qt, pyqtSignal
+from PyQt5.QtGui import QCursor
+from PyQt5.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
+                             QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QRadioButton, QScrollArea,
                              QSlider, QVBoxLayout, QWidget)
 
 from i18n import LANGUAGE_NAMES, SERVICE_LANGUAGE_CODES
@@ -22,6 +23,16 @@ def _px(n):
     return int(round(n))
 
 
+class _WheelGuard(QObject):
+    """Stop the mouse wheel from changing combo boxes / sliders while scrolling the page."""
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Wheel and not obj.hasFocus():
+            event.ignore()
+            return True
+        return False
+
+
 class _SearchBridge(QObject):
     done = pyqtSignal(object, object)   # (results, error)
 
@@ -29,6 +40,12 @@ class _SearchBridge(QObject):
 def dialog_stylesheet(px, accent="#5AA9FF"):
     return f"""
     QDialog {{ background: #151A26; }}
+    QScrollArea#scroll, QWidget#content {{ background: transparent; }}
+    QScrollBar:vertical {{ background: transparent; width: {px(8)}px; margin: 0; }}
+    QScrollBar::handle:vertical {{ background: #3A4560; border-radius: {px(4)}px; min-height: {px(30)}px; }}
+    QScrollBar::handle:vertical:hover {{ background: #4C5A7C; }}
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none; }}
     QWidget {{ color: #E8ECF4; font-size: {px(14)}px; }}
     QLabel#title {{ font-size: {px(22)}px; font-weight: 600; }}
     QLabel#section {{ color: #8C96AB; font-size: {px(12)}px; font-weight: 600; letter-spacing: 1px; }}
@@ -108,13 +125,29 @@ class SettingsDialog(QDialog):
     def _build(self):
         h = self.host
         px = _px
-        root = QVBoxLayout(self)
-        root.setContentsMargins(px(22), px(20), px(22), px(20))
-        root.setSpacing(px(10))
+        # Title and "Done" stay fixed; everything in between scrolls, so the window
+        # fits on small or high-DPI screens and can be resized freely.
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, px(18), 0, px(16))
+        outer.setSpacing(px(8))
 
         self.title = QLabel()
         self.title.setObjectName("title")
-        root.addWidget(self.title)
+        self.title.setContentsMargins(px(22), 0, px(22), 0)
+        outer.addWidget(self.title)
+
+        self.scroll = QScrollArea()
+        self.scroll.setObjectName("scroll")
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        content = QWidget()
+        content.setObjectName("content")
+        root = QVBoxLayout(content)
+        root.setContentsMargins(px(22), px(2), px(16), px(4))
+        root.setSpacing(px(8))
+        self.scroll.setWidget(content)
+        outer.addWidget(self.scroll, 1)
 
         # General
         self.sec_general = self._section(root)
@@ -249,13 +282,39 @@ class SettingsDialog(QDialog):
 
         root.addStretch(1)
         bottom = QHBoxLayout()
+        bottom.setContentsMargins(px(22), 0, px(22), 0)
         bottom.addStretch(1)
         self.btn_done = QPushButton()
         self.btn_done.setObjectName("primary")
         self.btn_done.clicked.connect(self.close)
         bottom.addWidget(self.btn_done)
-        root.addLayout(bottom)
-        self.setMinimumWidth(px(440))
+        outer.addLayout(bottom)
+        self.setMinimumSize(px(440), px(260))
+        self._wheel_guard = _WheelGuard(self)
+        for w in (self.cmb_language, self.cmb_refresh, self.cmb_temp, self.cmb_time, self.cmb_units,
+                  self.sld_opacity, self.sld_size):
+            w.setFocusPolicy(Qt.StrongFocus)
+            w.installEventFilter(self._wheel_guard)
+        self._fitted = False
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._fitted:
+            self._fitted = True
+            self._fitToScreen()
+
+    def _fitToScreen(self):
+        """Size the window to its content, but never taller than ~85% of the screen."""
+        screen = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
+        area = screen.availableGeometry()
+        content_h = self.scroll.widget().sizeHint().height()
+        chrome_h = self.sizeHint().height() - self.scroll.sizeHint().height()
+        width = max(self.minimumWidth(), self.scroll.widget().sizeHint().width() + 24)
+        height = min(content_h + chrome_h + 8, int(area.height() * 0.85))
+        self.resize(min(width, area.width() - 40), max(height, self.minimumHeight()))
+        geo = self.frameGeometry()
+        geo.moveCenter(area.center())
+        self.move(geo.topLeft())
 
     def retranslate(self):
         t = self.t
