@@ -27,6 +27,12 @@ $ExePath    = Join-Path $InstallDir "$AppName.exe"
 
 function Step($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
 
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($isAdmin) {
+    Write-Host "Note: running as administrator is not needed. The widget is installed for the current user only." -ForegroundColor Yellow
+}
+
 # --- Python ---------------------------------------------------------------
 Step "Checking Python"
 $python = Get-Command python -ErrorAction SilentlyContinue
@@ -44,18 +50,32 @@ Step "Installing packages (PyQt5, requests, holidays, pyinstaller)"
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 
 # --- Build -----------------------------------------------------------------------
+# Build from a copy in %TEMP%: PyInstaller refuses to run inside system folders
+# (e.g. if the repository was cloned into C:\Windows\System32 from an admin prompt).
 Step "Building $AppName.exe (this takes a minute)"
 Get-Process -Name $AppName -ErrorAction SilentlyContinue | Stop-Process -Force
-$iconArgs = @()
-if (Test-Path "weather.ico") { $iconArgs = @("--icon", "weather.ico") }
-& $py -m PyInstaller --noconfirm --clean --onefile --windowed --name $AppName @iconArgs `
-    --collect-submodules holidays weather_widget_final.pyw
-if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed" }
+$BuildDir = Join-Path $env:TEMP "$AppName-build"
+if (Test-Path $BuildDir) { Remove-Item -Recurse -Force $BuildDir }
+New-Item -ItemType Directory -Force -Path $BuildDir | Out-Null
+Copy-Item -Path (Join-Path $PSScriptRoot "*.py"), (Join-Path $PSScriptRoot "*.pyw") -Destination $BuildDir
+if (Test-Path (Join-Path $PSScriptRoot "weather.ico")) { Copy-Item (Join-Path $PSScriptRoot "weather.ico") $BuildDir }
+
+Push-Location $BuildDir
+try {
+    $iconArgs = @()
+    if (Test-Path "weather.ico") { $iconArgs = @("--icon", "weather.ico") }
+    & $py -m PyInstaller --noconfirm --clean --onefile --windowed --name $AppName @iconArgs `
+        --collect-submodules holidays weather_widget_final.pyw
+    if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed" }
+    $BuiltExe = Join-Path $BuildDir "dist\$AppName.exe"
+} finally {
+    Pop-Location
+}
 
 # --- Install -------------------------------------------------------------------
 Step "Installing to $InstallDir"
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-Copy-Item -Force (Join-Path "dist" "$AppName.exe") $ExePath
+Copy-Item -Force $BuiltExe $ExePath
 
 $shell = New-Object -ComObject WScript.Shell
 function New-Shortcut($path) {
@@ -80,4 +100,5 @@ if (Get-ItemProperty -Path $runKey -Name "WeatherWidget" -ErrorAction SilentlyCo
 
 Write-Host "`nInstalled: $ExePath" -ForegroundColor Green
 Write-Host "Start Menu: Desktop Weather"
+Write-Host "Run it later from PowerShell with:  & `"$ExePath`""
 if (-not $NoLaunch) { Start-Process $ExePath }
