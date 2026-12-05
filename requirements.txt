@@ -1,7 +1,4 @@
-# Weather Widget Dependencies
-# Python 3.8+ required
-
+# Desktop Weather Widget dependencies (Python 3.8+)
 PyQt5>=5.15.0
 requests>=2.25.0
 holidays>=0.60
-psutil>=5.8.0
