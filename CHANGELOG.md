@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.0.0] - 2026-12-05
+
+### Changed - complete UI redesign
+- New glass-style layout with larger text and vector weather icons
+- **24-hour day chart** (temperature curve + rain amount bars, night shading, "now" marker), always visible;
+  hover to inspect other hours
+- Click a day in the 5-day forecast to show that day's 24-hour chart
+- Wind and UV are shown as weak / moderate / strong
+- Default refresh interval is now **60 minutes**
+- Weather is fetched in a background thread (the UI no longer freezes during updates)
+
+### Added
+- **Settings window**: language, location (auto / Windows / city search), start with Windows,
+  background opacity, widget size (slider or drag the corner), refresh interval and units
+- `install.ps1`: builds `DesktopWeather.exe`, installs it to `%LOCALAPPDATA%\Programs\DesktopWeather`
+  and creates Start Menu and Desktop shortcuts
+
+### Removed
+- Pressure, cloud cover and visibility
+- The 12-hour hover tooltip (replaced by the chart)
+- Monitor resolution presets (replaced by free scaling), battery indicator, widget-only mode
+
+### Fixed
+- Wind speed was multiplied by 3.6 a second time (the API already returns km/h)
+
+---
+
 ## [2.3.0] - 2026-12-05
 
 ### Added
