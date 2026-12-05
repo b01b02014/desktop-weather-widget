@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.0] - 2026-12-05
+
+### Added
+- 🌐 UI languages: **English, 繁體中文, 简体中文, 日本語, 한국어** (new `i18n.py`)
+- 🖥️ First run picks the language from the OS locale
+- 🎉 Public holidays of the **location's country** (via `holidays`), shown under the date
+  and marked in the 5-day forecast; names localized when the country data supports it
+- 🏙️ City names returned in the selected language
+
+### Removed
+- Serbian language, Cyrillic→Latin conversion and Serbia-specific city mappings
+- Unused weather-alert translation code
+
+### Changed
+- Dates are formatted per language without depending on the OS locale
+
+---
+
 ## [2.2.3] - 2025-01-12
 
 ### 🔥 CRITICAL FIX

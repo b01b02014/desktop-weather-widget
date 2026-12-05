@@ -59,7 +59,8 @@ python weather_widget_final.pyw
 ## ⚙️ Initial Setup
 
 ### 1. Choose Language
-Right-click tray icon → **🌐 Jezik / Language** → Select **🇷🇸 Srpski** or **🇬🇧 English**
+Right-click tray icon → **🌐 Language** → Select **English**, **繁體中文**, **简体中文**, **日本語** or **한국어**
+(On first run the widget follows your Windows display language.)
 
 ### 2. Set Location Source
 Right-click tray icon → **📍 Izvor Lokacije** → Choose:

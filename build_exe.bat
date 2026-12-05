@@ -55,6 +55,8 @@ if exist weather.ico (
         --windowed ^
         --icon=weather.ico ^
         --noconsole ^
+        --hidden-import=i18n ^
+        --collect-submodules=holidays ^
         weather_widget_final.pyw
 ) else (
     echo Ikonica ne postoji, kreiram EXE bez ikonice...
@@ -62,6 +64,8 @@ if exist weather.ico (
         --onefile ^
         --windowed ^
         --noconsole ^
+        --hidden-import=i18n ^
+        --collect-submodules=holidays ^
         weather_widget_final.pyw
 )
 

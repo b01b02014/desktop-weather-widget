@@ -140,7 +140,7 @@ def updateBatteryStatus(self) -> None:
 Before submitting a PR:
 - [ ] Test on Windows 10 and Windows 11
 - [ ] Test with different screen resolutions
-- [ ] Test with different languages (Serbian + English)
+- [ ] Test with different languages (English, 繁體中文, 简体中文, 日本語, 한국어)
 - [ ] Test with different unit systems (Metric + Imperial)
 - [ ] Test online and offline scenarios
 - [ ] Check console for errors
@@ -152,19 +152,19 @@ Before submitting a PR:
 
 Help translate the widget to more languages!
 
-1. Open `weather_widget_final.pyw`
-2. Find the `self.translations` dictionary
-3. Add your language:
+1. Open `i18n.py`
+2. Copy the `"en"` block inside `TRANSLATIONS` and translate every value
+   (keep `{placeholders}` and leading emojis)
+3. Add the language to `LANGUAGE_NAMES` and `SERVICE_LANGUAGE_CODES`
 
 ```python
-self.translations = {
-    "sr": { ... },  # Serbian
-    "en": { ... },  # English
+TRANSLATIONS = {
+    "en": { ... },
     "de": {         # German (example)
         "refresh_interval": "Aktualisierung:",
         "feels_like": "Fühlt sich an wie",
         # ... add all keys ...
-    }
+    },
 }
 ```
 

@@ -1,8 +1,8 @@
-# 🌤️ Desktop Weather Widget v2.2.3
+# 🌤️ Desktop Weather Widget v2.3.0
 
 **Elegant, minimalist desktop weather widget with Windows Location support, multi-language localization, and advanced features.**
 
-![Main Widget - Serbian](screenshots/main_widget_serbian.png)
+![Main Widget - English](screenshots/main_widget_english.png)
 
 ---
 
@@ -25,10 +25,16 @@
 - 🌅 **Sunrise/sunset** times
 
 ### 🌐 **Localization**
-- 🇷🇸 **Serbian** (Latin + Cyrillic)
 - 🇬🇧 **English**
-- 🔤 **Automatic conversion** from Cyrillic to Latin
-- 📅 **Localized dates** and days of the week
+- 🇹🇼 **繁體中文** (Traditional Chinese)
+- 🇨🇳 **简体中文** (Simplified Chinese)
+- 🇯🇵 **日本語** (Japanese)
+- 🇰🇷 **한국어** (Korean)
+- 🖥️ **Follows the OS language** on first run (change any time from the tray menu)
+- 📅 **Localized dates** and days of the week (e.g. `2026年12月7日 星期一`, `2026년 12월 7일 월요일`)
+- 🎉 **Public holidays** of the *location's* country (not the UI language) are shown under the date
+  and marked in the 5-day forecast (hover a row for the holiday name)
+- 🏙️ City names in the selected language (Open-Meteo geocoding / OpenStreetMap)
 
 ### ⚙️ **Settings**
 - 🌡️ **Celsius / Fahrenheit** (independent from others)
@@ -51,22 +57,6 @@
 ---
 
 ## 📸 Screenshots
-
-### 🇷🇸 Serbian Language
-![Main Widget - Serbian](screenshots/main_widget_serbian.png)
-*Main display with all data*
-
-![Main Widget - 24h format](screenshots/main_widget_24h.png)
-*24-hour time format*
-
-![Main Widget - Celsius](screenshots/main_widget_celsius.png)
-*Celsius temperature (default)*
-
-![Main Widget - Fahrenheit](screenshots/main_widget_fahrenheit.png)
-*Fahrenheit temperature*
-
-![Main Widget - Imperial](screenshots/main_widget_imperial.png)
-*Imperial units (mph, inHg)*
 
 ### 🇬🇧 English Language
 ![Main Widget - English](screenshots/main_widget_english.png)
@@ -98,8 +88,6 @@
 ![Language Menu](screenshots/language_menu.png)
 *Language selection*
 
-![Location Menu - Serbian](screenshots/location_menu_serbian.png)
-*Location source menu (Serbian)*
 
 ![Location Menu - English](screenshots/location_menu_english.png)
 *Location source menu (English)*
@@ -199,10 +187,9 @@ PowerShell → .NET System.Device.Location API → JSON → Python
 ```
 
 ### 🌐 **Multi-language support:**
-- 🇷🇸 Serbian (Latin)
-- 🇬🇧 English
+- 🇬🇧 English · 🇹🇼 繁體中文 · 🇨🇳 简体中文 · 🇯🇵 日本語 · 🇰🇷 한국어
 - ✅ All labels, menus, tooltips, warnings localized
-- ✅ Automatic conversion from Cyrillic to Latin
+- ✅ Public holidays by location country (python-holidays)
 
 ### 🌡️ **Temperature & Unit System:**
 - ✅ Independent **Celsius/Fahrenheit** selection for temperature
