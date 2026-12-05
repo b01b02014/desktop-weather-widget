@@ -54,6 +54,9 @@ amounts** at a glance, without hovering. It also shows public holidays for where
 
 ## 🚀 Install (Windows)
 
+Use a normal (non-administrator) PowerShell window and keep the project in your user folder,
+not in `C:\Windows\System32`.
+
 1. Install **Python 3.8+** from [python.org](https://www.python.org/downloads/) and tick *"Add python.exe to PATH"*.
 2. Download this repository: `git clone` it, or *Code → Download ZIP* and extract it.
 3. In **PowerShell**, inside the project folder, run:
@@ -68,6 +71,8 @@ This installs the packages, builds **`DesktopWeather.exe`**, and installs it to:
 %LOCALAPPDATA%\Programs\DesktopWeather\DesktopWeather.exe
 ```
 
+(In PowerShell that path is `$env:LOCALAPPDATA\Programs\DesktopWeather\DesktopWeather.exe`, so run it with
+`& "$env:LOCALAPPDATA\Programs\DesktopWeather\DesktopWeather.exe"`.)
 It also adds **Start Menu** and **Desktop** shortcuts named *Desktop Weather*, then starts the widget.
 Turn on *Start with Windows* in ⚙ Settings if you want it at login.
 
