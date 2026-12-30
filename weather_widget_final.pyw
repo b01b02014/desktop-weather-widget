@@ -8,7 +8,7 @@ Layout (top to bottom):
     chips       humidity, wind (weak/moderate/strong), UV (low/moderate/high), air quality
     rain pill   "Rain in 45 min (80%)" / "No rain expected today"
     day chart   24 h temperature curve + rain bars, marker on the current hour
-    5 days      click a day to show its 24 h chart
+    forecast    5 days / 7 days (list) or 16 days (calendar); click a day to show its 24 h chart
     footer      last update, offline state, resize grip
 """
 
@@ -19,16 +19,17 @@ import threading
 from datetime import datetime
 
 import requests
-from PyQt5.QtCore import QLocale, QObject, QPoint, QSettings, Qt, QTimer, pyqtSignal
+from PyQt5.QtCore import QLocale, QObject, QPoint, QRect, QSettings, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
 from PyQt5.QtWidgets import (QAction, QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu,
                              QMessageBox, QPushButton, QSystemTrayIcon, QVBoxLayout, QWidget)
 
+import placement
 from charts import DayChart, TempRangeBar
 from i18n import (DEFAULT_LANGUAGE, SERVICE_LANGUAGE_CODES, TRANSLATIONS,
                   detect_system_language)
 from weather_icons import weather_pixmap
-from weather_service import WeatherError, fetch_weather, windows_location_enabled
+from weather_service import FORECAST_DAYS, WeatherError, fetch_weather, windows_location_enabled
 
 try:
     import holidays as holidays_lib
@@ -40,6 +41,10 @@ except ImportError:  # pragma: no cover
 APP_NAME = "WeatherWidget"
 BASE_WIDTH = 400
 ACCENT = "#5AA9FF"
+
+FORECAST_VIEWS = (5, 7, FORECAST_DAYS)      # days shown; the last one is drawn as a calendar
+LIST_ROWS = 7
+CALENDAR_WEEKS = 4      # 16 days starting on a Sunday touch 4 Monday-to-Sunday weeks
 
 WEEKDAY_KEYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 MONTH_KEYS = ['january', 'february', 'march', 'april', 'may', 'june', 'july',
@@ -132,6 +137,10 @@ class ResizeGrip(QWidget):
             self._start = None
             self._apply()
             self.host.saveSettings()
+            self.host.applyPosition()
+
+    def isActive(self):
+        return self._start is not None
 
     def _apply(self):
         if self._pending is not None:
@@ -172,6 +181,7 @@ class WeatherWidget(QWidget):
         self._retry_delay = 30
         self._windows_warning_shown = False
         self._drag_offset = None
+        self._home = None               # where the user put the widget, see placement.py
         self._last_tick = datetime.now()
         self._last_date = datetime.now().date()
         self.settings_dialog = None
@@ -187,6 +197,7 @@ class WeatherWidget(QWidget):
         self.applyStyle()
         self.retranslate()
         self.restorePosition()
+        self.watchScreens()
 
         self.clock_timer = QTimer(self)
         self.clock_timer.timeout.connect(self._tick)
@@ -259,6 +270,9 @@ class WeatherWidget(QWidget):
         self.unit_system = s.value('unit_system', 'metric', type=str)
         self.widget_locked = s.value('widget_locked', False, type=bool)
         self.click_through = s.value('click_through', False, type=bool)
+        self.forecast_view = s.value('forecast_view', FORECAST_VIEWS[0], type=int)
+        if self.forecast_view not in FORECAST_VIEWS:
+            self.forecast_view = FORECAST_VIEWS[0]
 
     def saveSettings(self):
         s = self.settings
@@ -273,17 +287,103 @@ class WeatherWidget(QWidget):
         s.setValue('unit_system', self.unit_system)
         s.setValue('widget_locked', self.widget_locked)
         s.setValue('click_through', self.click_through)
-        s.setValue('window_x', self.x())
-        s.setValue('window_y', self.y())
+        s.setValue('forecast_view', self.forecast_view)
 
+    # ------------------------------------------------------------- position
     def restorePosition(self):
-        x = self.settings.value('window_x', 100, type=int)
-        y = self.settings.value('window_y', 100, type=int)
-        screen = QApplication.screenAt(QPoint(x + 20, y + 20)) or QApplication.primaryScreen()
-        area = screen.availableGeometry()
-        x = min(max(x, area.left()), area.right() - 80)
-        y = min(max(y, area.top()), area.bottom() - 80)
-        self.move(x, y)
+        try:
+            home = json.loads(self.settings.value('window_home', '', type=str))
+            home["offset"] = [int(home["offset"][0]), int(home["offset"][1])]
+            self._home = home
+        except (ValueError, KeyError, TypeError, IndexError):
+            # first run, or a position saved by an older version
+            pos = QPoint(self.settings.value('window_x', 100, type=int),
+                         self.settings.value('window_y', 100, type=int))
+            screens = QApplication.screens()
+            self._home = placement.make_home(QRect(pos, self.size()), screens)
+            if self._home is not None:
+                self.settings.setValue('window_home', json.dumps(self._home))
+            else:
+                self._home = {"offset": [100, 100]}
+        self.applyPosition()
+
+    def rememberPosition(self):
+        """The user chose this spot: it becomes the home position."""
+        home = placement.make_home(self.geometry(), QApplication.screens())
+        if home is not None:
+            self._home = home
+            self.settings.setValue('window_home', json.dumps(home))
+
+    def _targetPosition(self):
+        return placement.target_position(self._home, self.size(), QApplication.screens(),
+                                         QApplication.primaryScreen())
+
+    def _isBeingMoved(self):
+        return self._drag_offset is not None or self.grip.isActive()
+
+    def applyPosition(self):
+        if self._home is None or self._isBeingMoved():
+            return
+        target = self._targetPosition()
+        if target is not None and target != self.pos():
+            self.move(target)
+
+    def _checkPosition(self):
+        """Undo moves the user did not make: any move while locked, or ending up off-screen."""
+        if self._home is None or self._isBeingMoved() or not self.isVisible():
+            return
+        target = self._targetPosition()
+        if target is None:
+            return
+        # a couple of px of slack: positions are rounded on scaled displays
+        moved = (target - self.pos()).manhattanLength() > 4
+        if moved and (self.widget_locked
+                      or not placement.is_reachable(self.geometry(), QApplication.screens())):
+            self.move(target)
+
+    def watchScreens(self):
+        """Reposition whenever a monitor is added, removed, rearranged or rescaled."""
+        # Windows reports a change as a burst of events and moves windows itself in between,
+        # so wait for it to settle, then check once more.
+        self._screen_timer = QTimer(self)
+        self._screen_timer.setSingleShot(True)
+        self._screen_timer.timeout.connect(self._onScreensSettled)
+        self._screen_recheck = QTimer(self)
+        self._screen_recheck.setSingleShot(True)
+        self._screen_recheck.timeout.connect(self.applyPosition)
+        app = QApplication.instance()
+        app.screenAdded.connect(self._watchScreen)
+        app.screenAdded.connect(self._onScreensChanged)
+        app.screenRemoved.connect(self._onScreensChanged)
+        app.primaryScreenChanged.connect(self._onScreensChanged)
+        for screen in app.screens():
+            self._watchScreen(screen)
+
+    def _watchScreen(self, screen):
+        screen.geometryChanged.connect(self._onScreensChanged)
+        screen.availableGeometryChanged.connect(self._onScreensChanged)
+        screen.logicalDotsPerInchChanged.connect(self._onScreensChanged)
+
+    def _onScreensChanged(self, *_):
+        self._screen_timer.start(800)
+
+    def _onScreensSettled(self):
+        self.applyPosition()
+        if self.isVisible() and not self._isBeingMoved():
+            # Show the window again: it can be left hidden or unpainted when its monitor goes away
+            self.hide()
+            self.setAttribute(Qt.WA_ShowWithoutActivating, True)
+            self.show()
+            self.setAttribute(Qt.WA_ShowWithoutActivating, False)
+            target = self._targetPosition()
+            if target is not None and self.windowHandle() is not None:
+                self.windowHandle().setPosition(target)     # even if Qt believes it is already there
+        self._screen_recheck.start(3000)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._home is not None:
+            QTimer.singleShot(0, self.applyPosition)    # a taller widget must still fit the screen
 
     # Settings API used by the settings dialog -------------------------------
     def setLanguage(self, code):
@@ -338,6 +438,15 @@ class WeatherWidget(QWidget):
     def setUnitSystem(self, system):
         self.unit_system = system
         self.render()
+        self.saveSettings()
+
+    def setForecastView(self, days):
+        self.forecast_view = days
+        if self.selected_day >= days:
+            self.selected_day = 0
+        self._updateForecastView()
+        self.render()
+        self._fitHeight()
         self.saveSettings()
 
     def currentLocationName(self):
@@ -521,20 +630,26 @@ class WeatherWidget(QWidget):
         cp.addWidget(self.lbl_legend)
         self.lay.addWidget(self.chart_panel)
 
-        # 5-day forecast
+        # Forecast: day list (5 / 7 days) or calendar (16 days)
         title_row = QHBoxLayout()
         self.lbl_days_title = QLabel()
         self.lbl_days_title.setObjectName("sectionTitle")
-        self.lbl_days_hint = QLabel()
-        self.lbl_days_hint.setObjectName("hint")
         title_row.addWidget(self.lbl_days_title)
         title_row.addStretch(1)
-        title_row.addWidget(self.lbl_days_hint)
+        self.view_buttons = {}
+        for days in FORECAST_VIEWS:
+            b = QPushButton()
+            b.setObjectName("viewBtn")
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.clicked.connect(lambda _, days=days: self.setForecastView(days))
+            self.view_buttons[days] = b
+            title_row.addWidget(b)
         self.lay.addLayout(title_row)
         self.day_rows = []
         days_box = QVBoxLayout()
         days_box.setSpacing(2)
-        for i in range(5):
+        for i in range(LIST_ROWS):
             row = ClickableFrame()
             row.setObjectName("dayRow")
             row.setProperty("selected", i == 0)
@@ -562,6 +677,12 @@ class WeatherWidget(QWidget):
                                   "lo": lo, "bar": bar, "hi": hi})
             days_box.addWidget(row)
         self.lay.addLayout(days_box)
+        self._buildCalendar()
+        self.lbl_days_hint = QLabel()
+        self.lbl_days_hint.setObjectName("hint")
+        self.lbl_days_hint.setWordWrap(True)
+        self.lay.addWidget(self.lbl_days_hint)
+        self._updateForecastView()
 
         # Footer
         footer = QHBoxLayout()
@@ -576,6 +697,63 @@ class WeatherWidget(QWidget):
         self.grip = ResizeGrip(self)
         footer.addWidget(self.grip, 0, Qt.AlignBottom | Qt.AlignRight)
         self.lay.addLayout(footer)
+
+    def _buildCalendar(self):
+        self.calendar = QWidget()
+        grid = QGridLayout(self.calendar)
+        grid.setContentsMargins(0, 0, 0, 0)
+        self.calendar_heads = []
+        self.calendar_cells = []
+        for col in range(7):
+            grid.setColumnStretch(col, 1)
+            head = QLabel()
+            head.setObjectName("calHead")
+            head.setAlignment(Qt.AlignCenter)
+            grid.addWidget(head, 0, col)
+            self.calendar_heads.append(head)
+        for n in range(CALENDAR_WEEKS * 7):
+            cell = ClickableFrame()
+            cell.setObjectName("calCell")
+            cell.setProperty("weekend", n % 7 >= 5)
+            cell.clicked.connect(lambda n=n: self.selectDay(n - self._calendarOffset()))
+            v = QVBoxLayout(cell)
+            v.setSpacing(0)
+            labels = {}
+            for key in ("date", "icon", "temp", "precip"):
+                lbl = QLabel()
+                lbl.setObjectName("cal" + key.capitalize())
+                lbl.setAlignment(Qt.AlignCenter)
+                lbl.setAttribute(Qt.WA_TransparentForMouseEvents)
+                v.addWidget(lbl, 0, Qt.AlignHCenter)
+                labels[key] = lbl
+            grid.addWidget(cell, 1 + n // 7, n % 7)
+            self.calendar_cells.append({"cell": cell, **labels})
+        self.lay.addWidget(self.calendar)
+
+    def _isCalendarView(self):
+        return self.forecast_view > LIST_ROWS
+
+    def _updateForecastView(self):
+        calendar = self._isCalendarView()
+        self.calendar.setVisible(calendar)
+        for i, r in enumerate(self.day_rows):
+            r["row"].setVisible(not calendar and i < self.forecast_view)
+        for days, b in self.view_buttons.items():
+            b.setProperty("selected", days == self.forecast_view)
+            self._repolish(b)
+        hint = self.t("tap_day_hint")
+        self.lbl_days_hint.setText(f"{hint} · {self.t('long_range_note')}" if calendar else hint)
+
+    def _fitHeight(self):
+        self._adjustHeight()
+        QTimer.singleShot(0, self._adjustHeight)
+
+    def _adjustHeight(self):
+        # Nested layouts cache their heights; refresh them from the inside out before measuring
+        for w in (self.chart_panel, self.calendar, self.card, self):
+            w.layout().invalidate()
+            w.layout().activate()
+        self.adjustSize()
 
     def _iconButton(self, text, slot):
         b = QPushButton(text)
@@ -620,6 +798,27 @@ class WeatherWidget(QWidget):
             QLabel#legend {{ font-size: {px(12)}px; color: rgba(238, 242, 248, 0.55); }}
             QLabel#sectionTitle {{ font-size: {px(16)}px; font-weight: 700; }}
             QLabel#hint {{ font-size: {px(12)}px; color: rgba(238, 242, 248, 0.5); }}
+            QPushButton#viewBtn {{
+                background: rgba(255, 255, 255, 0.06); border: 1px solid transparent;
+                color: rgba(238, 242, 248, 0.7); font-size: {px(13)}px;
+                border-radius: {px(9)}px; padding: {px(3)}px {px(10)}px;
+            }}
+            QPushButton#viewBtn:hover {{ background: rgba(255, 255, 255, 0.12); color: white; }}
+            QPushButton#viewBtn[selected="true"] {{
+                background: rgba(90, 169, 255, 0.22); border: 1px solid rgba(90, 169, 255, 0.5);
+                color: white; font-weight: 600;
+            }}
+            QLabel#calHead {{ font-size: {px(12)}px; color: rgba(238, 242, 248, 0.55); }}
+            QFrame#calCell {{ border-radius: {px(10)}px; border: 1px solid transparent; }}
+            QFrame#calCell[weekend="true"] {{ background: rgba(255, 255, 255, 0.06); }}
+            QFrame#calCell[empty="true"] {{ background: transparent; }}
+            QFrame#calCell[empty="false"]:hover {{ background: rgba(255, 255, 255, 0.12); }}
+            QFrame#calCell[selected="true"] {{
+                background: rgba(90, 169, 255, 0.16); border: 1px solid rgba(90, 169, 255, 0.45);
+            }}
+            QLabel#calDate {{ font-size: {px(13)}px; font-weight: 600; }}
+            QLabel#calTemp {{ font-size: {px(12)}px; }}
+            QLabel#calPrecip {{ font-size: {px(11)}px; color: #81D4FA; }}
             QFrame#dayRow {{ border-radius: {px(12)}px; border: 1px solid transparent; }}
             QFrame#dayRow:hover {{ background: rgba(255, 255, 255, 0.06); }}
             QFrame#dayRow[selected="true"] {{
@@ -659,13 +858,17 @@ class WeatherWidget(QWidget):
             r["lo"].setMinimumWidth(px(40))
             r["hi"].setMinimumWidth(px(40))
             r["precip"].setMinimumWidth(px(46))
+        grid = self.calendar.layout()
+        grid.setHorizontalSpacing(px(3))
+        grid.setVerticalSpacing(px(3))
+        for c in self.calendar_cells:
+            c["cell"].layout().setContentsMargins(0, px(4), 0, px(4))
         self.chart.setScale(self.ui_scale)
         self.grip.setFixedSize(px(16), px(16))
         self.lbl_temp.setMinimumWidth(0)
         self.setFixedWidth(px(BASE_WIDTH))
         self.render()
-        self.adjustSize()
-        QTimer.singleShot(0, self.adjustSize)
+        self._fitHeight()
 
     def retranslate(self):
         t = self.t
@@ -675,8 +878,12 @@ class WeatherWidget(QWidget):
         self._updateLockButton()
         for key, cap_key in (("humidity", "humidity"), ("wind", "wind"), ("uv", "uv_caption"), ("aqi", "air_quality")):
             self.chips[key][1].setText(t(cap_key))
-        self.lbl_days_title.setText(t("forecast_5day_title"))
-        self.lbl_days_hint.setText(t("tap_day_hint"))
+        self.lbl_days_title.setText(t("forecast_title"))
+        for days, b in self.view_buttons.items():
+            b.setText(t("forecast_days_fmt").format(n=days))
+        for head, key in zip(self.calendar_heads, WEEKDAY_KEYS):
+            head.setText(t(key))
+        self._updateForecastView()
         self.lbl_legend.setText(t("chart_legend"))
         self.grip.setToolTip(t("resize_hint"))
         self.act_show.setText(t("tray_show"))
@@ -726,6 +933,7 @@ class WeatherWidget(QWidget):
                 self.showWidget()
 
     def showWidget(self):
+        self.applyPosition()
         self.show()
         self.raise_()
 
@@ -762,6 +970,8 @@ class WeatherWidget(QWidget):
 
     def setLocked(self, locked):
         self.widget_locked = bool(locked)
+        if self.widget_locked and self.pos() != self._targetPosition():
+            self.rememberPosition()     # moved by something other than dragging: lock it where it is
         self.act_lock.setChecked(self.widget_locked)
         self._updateLockButton()
         self.saveSettings()
@@ -803,15 +1013,18 @@ class WeatherWidget(QWidget):
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton and not self.widget_locked:
             self._drag_offset = event.globalPos() - self.frameGeometry().topLeft()
+            self._drag_moved = False
 
     def mouseMoveEvent(self, event):
         if self._drag_offset is not None and event.buttons() & Qt.LeftButton:
+            self._drag_moved = True
             self.move(event.globalPos() - self._drag_offset)
 
     def mouseReleaseEvent(self, event):
         if self._drag_offset is not None:
             self._drag_offset = None
-            self.saveSettings()
+            if self._drag_moved:
+                self.rememberPosition()
 
     def closeEvent(self, event):
         self.saveSettings()
@@ -905,6 +1118,7 @@ class WeatherWidget(QWidget):
         if now.date() != self._last_date:
             self._last_date = now.date()
             self.refresh()
+        self._checkPosition()
         if now.second == 0:
             self.render()   # keep "now" marker and rain countdown current
 
@@ -1126,10 +1340,54 @@ class WeatherWidget(QWidget):
             return "☂  " + self.t("possible_rain_fmt").format(p=max_prob), True
         return "☀  " + self.t("no_rain_today"), False
 
+    def _visibleDays(self):
+        return self.data.days[:self.forecast_view]
+
+    def _calendarOffset(self):
+        """Empty cells before the first day (weeks start on Monday, so weekends stay together)."""
+        return self.data.days[0].date.weekday() if self.data and self.data.days else 0
+
+    def _renderCalendar(self, days):
+        offset = self._calendarOffset()
+        weeks = (offset + len(days) + 6) // 7
+        icon = self.px(26)
+        dpr = self.devicePixelRatioF()
+        for n, c in enumerate(self.calendar_cells):
+            i = n - offset
+            cell = c["cell"]
+            cell.setVisible(n < weeks * 7)
+            filled = 0 <= i < len(days)
+            cell.setEnabled(filled)
+            cell.setProperty("empty", not filled)
+            cell.setProperty("selected", filled and i == self.selected_day)
+            c["icon"].setFixedSize(icon, icon)
+            if filled:
+                day = days[i]
+                holiday = self.holidayName(day.date)
+                first = i == 0 or day.date.day == 1
+                c["date"].setText(f"{day.date.month}/{day.date.day}" if first else str(day.date.day))
+                c["date"].setStyleSheet("color: #FF8A80;" if holiday or day.date.weekday() == 6 else "")
+                c["icon"].setPixmap(weather_pixmap(day.code, icon, True, dpr))
+                hi, lo = (round(self.convTemp(x)) for x in (day.temp_max, day.temp_min))
+                c["temp"].setText(f"<b>{hi}</b><span style='color:#9AA3B5'>/{lo}</span>")
+                c["precip"].setText(f"{day.precip_prob_max}%" if day.precip_prob_max >= 10 else "")
+                tip = (f"{self.formatDate(day.date)}<br>{self.weatherText(day.code)} · "
+                       f"{self.fmtTemp(day.temp_min)} – {self.fmtTemp(day.temp_max)} · "
+                       f"💧{day.precip_prob_max}% · {self.fmtPrecip(day.precip_sum)}")
+                cell.setToolTip(f"{tip}<br>🎉 {holiday}" if holiday else tip)
+            else:
+                for key in ("date", "icon", "temp", "precip"):
+                    c[key].clear()
+                cell.setToolTip("")
+            self._repolish(cell)
+
     def _renderDays(self):
         d = self.data
-        days = d.days[:5]
+        days = self._visibleDays()
         if not days:
+            return
+        if self._isCalendarView():
+            self._renderCalendar(days)
             return
         g_lo = min(x.temp_min for x in days)
         g_hi = max(x.temp_max for x in days)
@@ -1164,7 +1422,7 @@ class WeatherWidget(QWidget):
 
     def _renderChart(self):
         d = self.data
-        days = d.days[:5]
+        days = self._visibleDays()
         if not days:
             return
         self.selected_day = min(self.selected_day, len(days) - 1)
@@ -1195,7 +1453,7 @@ class WeatherWidget(QWidget):
         d = self.data
         if d is None:
             return
-        days = d.days[:5]
+        days = self._visibleDays()
         hours = days[self.selected_day].hours if days else []
         if index is None or index < 0 or index >= len(hours):
             index = self.chart.now_index
@@ -1215,7 +1473,7 @@ class WeatherWidget(QWidget):
             f"{self.fmtPrecip(h.precip)}</span>")
 
     def selectDay(self, index):
-        if self.data is None:
+        if self.data is None or not 0 <= index < len(self._visibleDays()):
             return
         self.selected_day = index
         self._renderDays()

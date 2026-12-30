@@ -8,6 +8,7 @@ amounts** at a glance, without hovering. It also shows public holidays for where
 <p>
   <img src="screenshots/widget_zh_TW.png" width="300" alt="Widget (Traditional Chinese)">
   <img src="screenshots/day_chart_zh_TW.png" width="300" alt="Another day's 24-hour chart">
+  <img src="screenshots/forecast_16_zh_TW.png" width="300" alt="16-day calendar">
   <img src="screenshots/settings_zh_TW.png" width="300" alt="Settings window">
 </p>
 
@@ -25,14 +26,16 @@ amounts** at a glance, without hovering. It also shows public holidays for where
 - Simple levels: **wind** and **UV** are shown as weak / moderate / strong (exact values in the tooltip),
   next to humidity and air quality.
 
-### 📅 5-day forecast
+### 📅 5, 7 or 16-day forecast
+- Switch between **5 days**, **7 days** (always reaches the coming weekend) and a **16-day calendar** with
+  weekends highlighted. 16 days is the most the data source offers; expect less accuracy after about 7 days.
 - Each day shows an icon, chance of rain and its low/high on a temperature range bar.
 - **Click a day** to switch the chart to that day's 24 hours.
 
 ### 🎉 Public holidays (by location)
 - Holidays come from the **location's country, not the UI language**. Example: the UI is in Chinese and
   the location is Tokyo, so Japanese holidays are shown.
-- Today's holiday appears next to the date. Holidays in the 5-day list are highlighted.
+- Today's holiday appears next to the date. Holidays in the forecast are highlighted.
   Data comes from [python-holidays](https://github.com/vacanza/holidays).
 
 ### ⚙️ Settings window (⚙ button or tray menu)
@@ -45,6 +48,8 @@ amounts** at a glance, without hovering. It also shows public holidays for where
 - Units: °C / °F, 24 h / 12 h, metric / imperial.
 
 ### 🖥️ Desktop behaviour
+- **Multiple monitors:** if the widget's monitor is turned off, it moves to a visible spot on the primary monitor
+  and goes back when the monitor returns. A locked widget stays where you locked it.
 - Sits on the desktop behind other windows. Drag it anywhere, or lock its position (🔒).
 - Click-through mode and show/hide are in the tray menu.
 - Network requests run in the background, so the widget never freezes. Offline and sleep/wake are handled
@@ -87,6 +92,7 @@ Turn on *Start with Windows* in ⚙ Settings if you want it at login.
 |------|---------|
 | `weather_widget_final.pyw` | Main window, tray, settings persistence |
 | `charts.py` | 24-hour chart and temperature range bar (QPainter) |
+| `placement.py` | Remembers the widget's monitor and keeps it on screen |
 | `weather_icons.py` | Vector weather icons |
 | `weather_service.py` | Location lookup, Open-Meteo forecast and air quality, data model |
 | `settings_dialog.py` | Settings window |

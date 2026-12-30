@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+- Forecast range switch: 5 days, 7 days, or a 16-day calendar with weekends highlighted
+
+### Fixed
+- Turning a monitor off no longer moves the widget off-screen or makes it disappear. It moves to a visible
+  spot on the primary monitor and returns when its monitor is back
+- A locked widget is put back if something other than the user moves it
+- Changing a setting no longer overwrites the saved position with wherever the system had moved the widget
+
+---
+
 ## [3.0.0] - 2026-12-05
 
 ### Changed - complete UI redesign
