@@ -24,6 +24,8 @@ GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 REVERSE_URL = "https://nominatim.openstreetmap.org/reverse"
 IP_URL = "http://ip-api.com/json/"
 
+FORECAST_DAYS = 16      # the most Open-Meteo offers
+
 
 class WeatherError(Exception):
     """kind: 'network' | 'city_not_found' | 'location' | 'api'"""
@@ -251,8 +253,8 @@ def parse_forecast(data, location):
     hours_by_date = {}
     for i, t in enumerate(hourly.get("time", []) or []):
         dt = _parse_time(t)
-        if dt is None:
-            continue
+        if dt is None or _safe(hourly.get("temperature_2m"), i, None) is None:
+            continue    # the last hours of a long forecast can be empty
         h = Hour(
             time=dt,
             temp=float(_safe(hourly.get("temperature_2m"), i, 0.0)),
@@ -269,6 +271,8 @@ def parse_forecast(data, location):
         d = _parse_time(t)
         if d is None:
             continue
+        if any(_safe(daily.get(k), i, None) is None for k in ("temperature_2m_max", "temperature_2m_min")):
+            continue    # the last days of a long forecast can be empty
         d = d.date()
         hours = hours_by_date.get(d, [])
         fallback = int(_safe(daily.get("weather_code"), i, 0))
@@ -319,7 +323,8 @@ def fetch_forecast(session, location):
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,"
                  "precipitation_probability_max,sunrise,sunset,uv_index_max",
         "timezone": "auto",
-        "forecast_days": 7,
+        "forecast_days": FORECAST_DAYS,
+        "forecast_minutely_15": 12,     # the rain summary only looks 2 hours ahead
         "wind_speed_unit": "kmh",
         "temperature_unit": "celsius",
         "precipitation_unit": "mm",

@@ -22,7 +22,7 @@ with **Desktop Weather** shortcuts in the Start Menu and on the Desktop.
   - background opacity and size
 - Drag the widget to move it, and press 🔒 to lock it in place.
 - Drag the ◢ corner to make it bigger or smaller.
-- Click a day in the 5-day list to see its 24-hour chart. Hover the chart to read any hour.
+- Switch the forecast between 5, 7 and 16 days. Click a day to see its 24-hour chart. Hover the chart to read any hour.
 
 ## 3. Update to a new version
 
